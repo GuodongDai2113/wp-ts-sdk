@@ -2,6 +2,7 @@ import type { ControllerDefinition } from "../controllers/index.js";
 import { fieldCodec } from "../controllers/internal.js";
 
 import { isObject } from "../shared/objects.js";
+import { assertPositiveId } from "../shared/validation.js";
 
 /** 文章类型和分类法的路由字段。 */
 const typeFields = { /** 集合路径。 */ restBase: "rest_base", /** 命名空间。 */ restNamespace: "rest_namespace" };
@@ -10,6 +11,24 @@ const sizeCodec = fieldCodec({ /** 图片地址。 */ sourceUrl: "source_url", /
 
 /** 为各专用资源定义实际开放的方法及字段，路由冲突检测也使用此清单。 */
 export const definitions = {
+  users: {
+    route: "users",
+    methods: ["GET", "POST", "DELETE"],
+    fields: {
+      firstName: "first_name",
+      lastName: "last_name",
+      registeredDate: "registered_date",
+      avatarUrls: "avatar_urls",
+      extraCapabilities: "extra_capabilities",
+    },
+    queryFields: { hasPublishedPosts: "has_published_posts", searchColumns: "search_columns" },
+    orderFields: { registeredDate: "registered_date", includeSlugs: "include_slugs" },
+    decode(row) {
+      assertPositiveId(row.id, "User id");
+      delete row.password;
+      return row;
+    },
+  },
   /** 站点设置接口。 */
   settings: {
     /** 集合路径。 */ route: "settings",

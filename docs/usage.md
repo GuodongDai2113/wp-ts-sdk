@@ -4,7 +4,7 @@ The SDK provides an ESM client for the WordPress REST API, local account managem
 
 ## Install the SDK
 
-Run `npm install @jellydai/wp-ts-sdk@1.0.0` in your application. If you downloaded the archive from GitHub Releases, run `npm install ./jellydai-wp-ts-sdk-1.0.0.tgz` instead. For JavaScript examples, use an `.mjs` file or set `"type": "module"` in `package.json`.
+Run `npm install @jellydai/wp-ts-sdk@1.0.1` in your application. If you downloaded the archive from GitHub Releases, run `npm install ./jellydai-wp-ts-sdk-1.0.1.tgz` instead. For JavaScript examples, use an `.mjs` file or set `"type": "module"` in `package.json`.
 
 ## Connect to a site
 
@@ -76,6 +76,32 @@ await wp.updateTerm(7, { taxonomy: "genre", name: "Literature" });
 ```
 
 The SDK translates `perPage`, `orderBy` and `featuredMedia` to `per_page`, `orderby` and `featured_media`. Use REST field names in direct `client.request` calls and batch requests. The generic `wp.rest` API returns raw response entities. Custom taxonomy slugs, metadata keys and plugin fields retain their original names.
+
+### Work with site users
+
+Use `getUsers` for one page and `iterateUsers` for all matching users. `queryUsers` returns the normalized `params`, `users`, `userCount`, `foundUsers`, `maxNumPages` and `pagination`. WordPress restricts some filters and profile fields to authorized callers.
+
+```ts
+const editors = await wp.getUsers({ roles: ["editor"], orderBy: "registeredDate" });
+const author = await wp.getUser(8);
+const me = await wp.getCurrentUser("edit");
+await wp.updateCurrentUser({ description: "Technical editor" });
+```
+
+`createUser` requires a username, email and password. Use `updateUser(id, fields)` to edit a profile. Passwords are write-only. Both `deleteUser(id, options)` and `deleteCurrentUser(options)` permanently delete the site user. Pass `{ force: true, reassign: 4 }` to transfer content to user 4. Choosing `reassign: false` can delete the user's content. Local SDK accounts remain unchanged.
+
+### Read post and page revisions
+
+Use a client with permission to edit the parent. The first ID identifies the parent and the second identifies a revision. Lists default to 10 revisions per page. Text fields prefer raw values when available.
+
+```ts
+const history = await wp.getPostRevisions(42, { perPage: 5, order: "desc" });
+const postVersion = await wp.getPostRevision(42, 108, { context: "edit" });
+const pageHistory = await wp.getPageRevisions(7);
+const pageVersion = await wp.getPageRevision(7, 93);
+```
+
+Use `iteratePostRevisions` or `iteratePageRevisions` to traverse pages. Both `deletePostRevision(parentId, revisionId, { force: true })` and `deletePageRevision(parentId, revisionId, { force: true })` first read the revision to verify its parent. Deletion is permanent and returns a receipt with the previous revision.
 
 ## Configure plugin controllers
 

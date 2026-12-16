@@ -7,7 +7,7 @@
 Use Node.js 22.14 or later in an ESM project.
 
 ```sh
-npm install @jellydai/wp-ts-sdk@1.0.0
+npm install @jellydai/wp-ts-sdk@1.0.1
 ```
 
 ## Read recent posts

@@ -4,7 +4,7 @@ import { assertPositiveId } from "../../shared/validation.js";
 import { isObject, text, integer } from "../../shared/objects.js";
 
 /** 优先读取编辑上下文的原始值，只有原始值缺失时才回退到渲染结果。 */
-function content(value: unknown): string | undefined {
+export function content(value: unknown): string | undefined {
   return isObject(value) ? (text(value.raw) ?? text(value.rendered)) : text(value);
 }
 

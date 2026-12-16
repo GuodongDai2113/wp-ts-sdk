@@ -1,6 +1,6 @@
 {
   "name": "@jellydai/wp-ts-sdk",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "license": "MIT",
   "description": "A WordPress REST API client for Node.js with TypeScript support, multi-site accounts, content management and plugin extensions.",
   "repository": {
@@ -41,7 +41,7 @@
     "typecheck": "tsc --noEmit",
     "build": "node scripts/clean.mjs && tsc",
     "test:integration": "npm run build && node --test tests/integration/*.integration.mjs",
-    "test:types": "tsc --noEmit --strict --module NodeNext --target ES2022 --types node tests/public-api.mts",
+    "test:types": "tsc --noEmit --strict --module NodeNext --target ES2022 --types node tests/public-api.mts tests/contracts.mts",
     "test": "npm run build && npm run test:types && node --test tests/*.test.mjs",
     "check": "npm run format:check && npm run lint && npm run typecheck",
     "verify": "npm run check && npm test",

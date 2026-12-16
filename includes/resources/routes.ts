@@ -27,7 +27,7 @@ export function postTaxonomies(registry: WordPressRegistry, name: string) {
 export function resourceSource(registry: WordPressRegistry): ResourceSource {
   return {
     /** 占用核心命名空间的专用端点和保留路由。 */
-    reserved: [...Object.values(definitions).map((item) => item.route), "users", "comments", "search"],
+    reserved: [...Object.values(definitions).map((item) => item.route), "comments", "search"],
     /** 查询单个标识时只处理同路由的候选资源。 */
     routes(selection) {
       const configs: ResourceConfig[] = [];

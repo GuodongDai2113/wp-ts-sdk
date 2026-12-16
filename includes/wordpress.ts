@@ -1,3 +1,5 @@
+import { createUserApi } from "./resources/user/index.js";
+import { createRevisionApi } from "./resources/revision/index.js";
 import { createNavMenuApi } from "./resources/nav-menu/index.js";
 import { createSiteApi } from "./resources/site.js";
 import { createPluginApi } from "./resources/plugin.js";
@@ -22,6 +24,8 @@ export function createWordPress<TClient extends RestRequester>(
   return {
     ...posts,
     ...createPageApi(posts),
+    ...createUserApi(context),
+    ...createRevisionApi(context),
     ...createTermApi(context),
     ...registry,
     ...createNavMenuApi(context),

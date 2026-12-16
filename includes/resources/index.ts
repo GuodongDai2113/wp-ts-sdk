@@ -4,6 +4,8 @@ export { termFromRest } from "./mappers/term.js";
 export type { PostWriteFields } from "./post/fields.js";
 export type { TermWriteFields } from "./term/fields.js";
 export type { PageQueryArgs, PageFields } from "./page.js";
+export type { User, UserQueryArgs, UserCreateFields, UserUpdateFields, UserDeleteOptions } from "./user/index.js";
+export type { Revision, RevisionQueryArgs, RevisionReadOptions, RevisionDeleteOptions } from "./revision/index.js";
 export type {
   MediaSize,
   MediaDetails,
