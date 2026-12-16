@@ -1,7 +1,7 @@
-import { CoreError, type CoreErrorOptions } from "./base-error.js";
+import { ClientError, type ClientErrorOptions } from "./client-error.js";
 
 /** 非成功 HTTP 响应的附加选项。 */
-export interface HttpErrorOptions extends CoreErrorOptions {
+export interface HttpErrorOptions extends ClientErrorOptions {
   /** 服务器返回的 HTTP 状态码。 */
   status: number;
   /** 服务器返回的 HTTP 状态文本。 */
@@ -13,7 +13,7 @@ export interface HttpErrorOptions extends CoreErrorOptions {
 }
 
 /** 收到非 2xx HTTP 响应时抛出的异常。 */
-export class HttpError extends CoreError {
+export class HttpError extends ClientError {
   /** 服务器返回的 HTTP 状态码。 */
   readonly status: number;
   /** 服务器返回的 HTTP 状态文本。 */

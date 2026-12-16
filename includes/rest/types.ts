@@ -17,6 +17,8 @@ export interface WordPressResourceEntity {
   featured_media?: number;
   /** 文章分类 ID。 */
   categories?: number[];
+  /** 站点返回的文章标签编号。 */
+  tags?: number[];
   /** 已通过 REST 暴露的 meta。 */
   meta?: Record<string, unknown>;
   /** taxonomy 名称。 */
@@ -216,3 +218,14 @@ export interface ResourceDeleteInput extends Pick<ResourceGetInput, "target" | "
   /** 仅文章类型可选择永久删除，分类项始终直接删除。 */
   force?: boolean;
 }
+
+/** WordPress 永久删除成功时返回的凭据，保留删除前的资源。 */
+export interface DeletionReceipt<T> {
+  /** 核心控制器确认记录已永久删除。 */
+  deleted: true;
+  /** 删除之前的资源快照。 */
+  previous: T;
+}
+
+/** 回收时返回实体，永久删除时可用 deleted 字段识别删除凭据。 */
+export type DeleteResult<T> = (T & { /** 回收响应不包含永久删除标志。 */ deleted?: never }) | DeletionReceipt<T>;

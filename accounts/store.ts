@@ -1,18 +1,9 @@
-import { normalizeBaseUrl } from "../rest/url.js";
+import { normalizeBaseUrl } from "../client/internal.js";
 import { mkdir, readFile, writeFile, rename, unlink } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { randomUUID } from "node:crypto";
-import { homedir } from "node:os";
-import lockfile from "proper-lockfile";
 import { encrypt, decrypt, readKey, type EncryptedPassword } from "./crypto.js";
-import type { Account, AccountManagerOptions, CreateAccountInput, UpdateAccountInput } from "./types.js";
-
-/** 返回本机账号存储目录，不读取旧配置或环境文件。 */
-function resolveAccountDirectory(): string {
-  return process.platform === "win32"
-    ? join(process.env.APPDATA || homedir(), "wp-api")
-    : join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "wp-api");
-}
+import type { Account, CreateAccountInput, UpdateAccountInput } from "./types.js";
 
 /** 仅选取可公开的账号字段，避免返回存储记录中的凭据。 */
 function summarize({ name, siteUrl, username }: Account): Account {
@@ -110,12 +101,14 @@ export class AccountStore {
   private readonly directory: string;
 
   /** 创建文件存储器，不读取或迁移任何旧配置。 */
-  constructor({ directory = resolveAccountDirectory() }: AccountManagerOptions = {}) {
-    this.directory = resolve(directory);
+  constructor(directory: string) {
+    this.directory = directory;
   }
 
   /** 锁定账号目录后读取最新文档，串行执行校验、密钥初始化、变更和原子提交。 */
   private async mutate<T>(change: (document: AccountDocument, key: Buffer | null) => T | Promise<T>): Promise<T> {
+    // 只有写入操作需要跨进程文件锁。
+    const { default: lockfile } = await import("proper-lockfile");
     await mkdir(this.directory, { recursive: true, mode: 0o700 });
     const lease = new AbortController();
     const release = await lockfile.lock(this.directory, {

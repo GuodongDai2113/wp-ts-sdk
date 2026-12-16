@@ -98,16 +98,6 @@ export function buildRequestUrl(
   return url.toString();
 }
 
-/** 对异常上下文移除查询、片段和内嵌凭据，兼容相对重定向地址。 */
-export function redactUrl(value: string): string {
-  try {
-    const url = new URL(value);
-    return url.origin + url.pathname;
-  } catch {
-    return value.split(/[?#]/, 1)[0].replace(/^\/\/[^/]*@/, "//");
-  }
-}
-
 /** 校验相对 REST 路径，拒绝绝对地址、查询串和能够逃逸 API 根目录的路径段。 */
 export function normalizeRestPath(path: string): string {
   const trimmed = path.trim();

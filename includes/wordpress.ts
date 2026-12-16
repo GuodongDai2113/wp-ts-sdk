@@ -3,12 +3,11 @@ import { createSiteApi } from "./resources/site.js";
 import { createSoftwareApi } from "./resources/software.js";
 import { createMediaApi } from "./resources/media.js";
 import { createMetaApi } from "./resources/meta.js";
-import { iterateCollection } from "./rest/iterate.js";
 import { isJsonObject } from "./shared/objects.js";
-import type { RestRequester } from "../core/index.js";
+import type { RestRequester } from "../client/index.js";
 import { createWordPressRegistry, type WordPressRegistry } from "./registry/index.js";
 import { createWordPressRest } from "./rest/index.js";
-import { executeResourcePage } from "./rest/read/query.js";
+import { executeResourcePage, iterateResourcePages } from "./rest/read/query.js";
 import { postFromRest, termFromRest } from "./rest/entities.js";
 import { postQueryInput, termQueryInput, type PostQueryArgs, type TermQueryArgs } from "./rest/read/query-adapter.js";
 import {
@@ -82,14 +81,14 @@ export function createWordPress(client: RestRequester, registry: WordPressRegist
   function iterate_posts(args: PostQueryArgs = {}) {
     const filters = structuredClone(args);
     if (filters.paged !== undefined && filters.offset !== undefined) throw new TypeError("Choose page or offset.");
-    return iterateCollection(
-      async (paged, offset) => {
-        const { posts, pagination } = await query_posts({ ...filters, paged, offset });
-        return { items: posts, pagination };
-      },
-      filters.paged,
-      filters.offset,
-    );
+    /** 按需解析查询，将每个 REST 结果转换为文章模型。 */
+    async function* posts() {
+      const { query, request } = postQueryInput(filters, registry);
+      const type = query.query_vars.post_type;
+      for await (const row of iterateResourcePages(client, request))
+        yield postFromRest(row, Array.isArray(type) ? type[0] : type);
+    }
+    return posts();
   }
 
   /** 使用通用资源写入流程创建文章或页面。 */
@@ -116,14 +115,14 @@ export function createWordPress(client: RestRequester, registry: WordPressRegist
     iterate_terms(args: TermQueryArgs = {}) {
       const filters = structuredClone(args);
       if (filters.paged !== undefined && filters.offset !== undefined) throw new TypeError("Choose page or offset.");
-      return iterateCollection(
-        async (paged, offset) => {
-          const { terms, pagination } = await query_terms({ ...filters, paged, offset });
-          return { items: terms, pagination };
-        },
-        filters.paged,
-        filters.offset,
-      );
+      /** 按需解析分类法，保留调用方指定的起始位置。 */
+      async function* terms() {
+        const { query, request } = termQueryInput(filters, registry);
+
+        for await (const row of iterateResourcePages(client, request))
+          yield termFromRest(row, query.query_vars.taxonomy?.[0] ?? "category");
+      }
+      return terms();
     },
     /** 当前站点的注册表，可显式传入其他实例以共享类型定义。 */
     registry,

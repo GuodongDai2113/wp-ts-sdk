@@ -1,5 +1,5 @@
-import type { RestRequester } from "../../core/index.js";
-import { endpoints, slug, contextQuery, type ReadContext } from "../rest/endpoints.js";
+import type { RestRequester } from "../../client/index.js";
+import { checkedFields, endpoints, slug, contextQuery, type ReadContext } from "../rest/endpoints.js";
 
 /** 主题的启用状态。 */
 export type ThemeStatus = "active" | "inactive";
@@ -75,7 +75,8 @@ export function createSoftwareApi(client: RestRequester) {
   const api = endpoints(client);
   return {
     /** 获取全部匹配的插件，核心控制器不提供分页。 */
-    get_plugins({ search, status, context }: PluginQuery = {}) {
+    get_plugins(input: PluginQuery = {}) {
+      const { search, status, context } = checkedFields(input, ["search", "status", "context"]);
       if (search !== undefined && typeof search !== "string") throw new TypeError("Invalid search.");
       return api.list<PluginInfo>("plugins", { search, status: statuses(status, true), ...contextQuery(context) });
     },

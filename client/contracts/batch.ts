@@ -1,4 +1,4 @@
-import type { CoreError } from "../errors/base-error.js";
+import type { ClientError } from "../errors/client-error.js";
 import type { RestRequest } from "./request.js";
 import type { RestResponse } from "./response.js";
 
@@ -41,7 +41,7 @@ export interface BatchFailedResultItem {
   /** 当前项未成功；BATCH_VALIDATION_ABORTED 表示被整批验证阻止执行。 */
   state: "failed";
   /** 失败请求转换后的异常。 */
-  error: CoreError;
+  error: ClientError;
 }
 
 /** 单个批量请求项的可辨识执行结果。 */

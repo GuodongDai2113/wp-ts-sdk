@@ -1,5 +1,5 @@
-/** 所有新通信架构异常的公共选项。 */
-export interface CoreErrorOptions extends ErrorOptions {
+/** 客户端异常的公共选项。 */
+export interface ClientErrorOptions extends ErrorOptions {
   /** 便于程序判断异常类型的稳定错误码。 */
   code?: string;
   /** 不包含凭据的诊断上下文。 */
@@ -8,8 +8,8 @@ export interface CoreErrorOptions extends ErrorOptions {
   retryable?: boolean;
 }
 
-/** 新通信架构中所有可识别异常的基类。 */
-export class CoreError extends Error {
+/** 客户端所有可识别异常的基类。 */
+export class ClientError extends Error {
   /** 便于程序判断异常类型的稳定错误码。 */
   readonly code: string;
   /** 不包含凭据的诊断上下文。 */
@@ -17,11 +17,11 @@ export class CoreError extends Error {
   /** 该异常对应的操作是否可以安全重试。 */
   readonly retryable: boolean;
 
-  /** 创建一个带错误码、上下文和重试标记的核心异常。 */
-  constructor(message: string, options: CoreErrorOptions = {}) {
+  /** 创建一个带错误码、上下文和重试标记的客户端异常。 */
+  constructor(message: string, options: ClientErrorOptions = {}) {
     super(message, { cause: options.cause });
     this.name = new.target.name;
-    this.code = options.code ?? "CORE_ERROR";
+    this.code = options.code ?? "CLIENT_ERROR";
     this.details = options.details;
     this.retryable = options.retryable ?? false;
   }

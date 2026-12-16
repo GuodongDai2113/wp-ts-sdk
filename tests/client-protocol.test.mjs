@@ -1,12 +1,31 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import {
-  WordPressClient,
-  createBatchRequest,
-  chunkBatchEntries,
-  normalizeBaseUrl,
-  WordPressError,
-} from "@jellydai/wp-ts-sdk/core";
+import { ClientError, WordPressClient, WordPressError } from "@jellydai/wp-ts-sdk/client";
+import { createBatchRequest, chunkBatchEntries } from "../dist/client/rest/batch.js";
+
+test("公开入口只提供客户端异常体系和业务接口，不暴露底层批处理工具", async () => {
+  const sdk = await import("@jellydai/wp-ts-sdk");
+  assert.equal(sdk.ClientError, ClientError);
+  const error = new ClientError("测试");
+  assert.equal(error.name, "ClientError");
+  assert.equal(error.code, "CLIENT_ERROR");
+  for (const subclass of [sdk.NetworkError, sdk.TimeoutError, sdk.HttpError, sdk.WordPressError]) {
+    assert.ok(subclass.prototype instanceof ClientError);
+  }
+  for (const api of [sdk, await import("@jellydai/wp-ts-sdk/client"), await import("@jellydai/wp-ts-sdk/includes")]) {
+    for (const key of [
+      "CoreError",
+      "normalizeBaseUrl",
+      "createBatchRequest",
+      "chunkBatchEntries",
+      "chunkWordPressBatchEntries",
+      "batchItemResponse",
+    ]) {
+      assert.equal(key in api, false, key);
+    }
+  }
+  await assert.rejects(import("@jellydai/wp-ts-sdk/client/internal"), { code: "ERR_PACKAGE_PATH_NOT_EXPORTED" });
+});
 
 const baseUrl = "https://example.invalid/blog";
 const path = "wp/v2/posts";
@@ -64,7 +83,7 @@ test("匿名请求过滤默认凭据和单次凭据，后续认证请求不受�
 });
 
 test("站点根地址与三种固定链接模式均保留子目录和数组查询参数", async () => {
-  for (const suffix of ["?", "#", "?x", "#x"]) assert.throws(() => normalizeBaseUrl(baseUrl + suffix));
+  for (const suffix of ["?", "#", "?x", "#x"]) assert.throws(() => new WordPressClient({ baseUrl: baseUrl + suffix }));
   for (const [route, expected] of [
     [undefined, "/blog/wp-json/"],
     [{ mode: "index", prefix: "api" }, "/blog/index.php/api/"],

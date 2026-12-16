@@ -53,6 +53,10 @@ export class WP_Post {
 
   /** 特色图片附件编号。 */
   featured_media?: number;
+  /** REST 返回的分类目录编号，空数组表示没有关联。 */
+  post_category?: number[];
+  /** REST 返回的标签编号，与 PHP 动态属性 tags_input 中的标签名称区分。 */
+  tag_ids?: number[];
   /** 页面或文章模板标识。 */
   template?: string;
   /** 普通文章置顶状态。 */
@@ -71,6 +75,8 @@ export class WP_Post {
       hydrateRemote(this, data, remote);
       return;
     }
+    this.post_category = data.post_category?.slice();
+    this.tag_ids = data.tag_ids?.slice();
     this.meta = data.meta;
     this.featured_media = data.featured_media;
     this.template = data.template;

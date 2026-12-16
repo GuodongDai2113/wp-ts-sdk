@@ -11,8 +11,6 @@ export function createWordPressRegistry(captureVisibility?: () => () => boolean)
 
   /** 路由按小写索引，保留同名候选以便解析时拒绝歧义。 */
   const routes = new Map<string, Set<WP_Object_Type>>();
-  /** 每个文章类型关联的分类法，允许先注册分类法。 */
-  const links = new Map<string, Set<string>>();
   /** 调用方可在类型注册时提供动态可见性判断，默认所有定义均可见。 */
   const checks = new WeakMap<WP_Object_Type, () => boolean>();
   /** 所有查询入口应用相同的可见性规则。 */
@@ -63,16 +61,6 @@ export function createWordPressRegistry(captureVisibility?: () => () => boolean)
   function get_rest_candidates(route: string) {
     return [...(routes.get(route.toLowerCase()) ?? [])].filter(visible);
   }
-  /** 同步分类法对象与按文章类型查找的反向索引。 */
-  function link(type: WP_Taxonomy, name: string) {
-    if (!type.object_type.includes(name)) type.object_type.push(name);
-    const set = links.get(name) ?? new Set<string>();
-    if (!set.has(type.name)) {
-      set.add(type.name);
-      links.set(name, set);
-    }
-  }
-
   /** 按核心文章类型标识规则规范名称，禁止覆盖当前注册表内的定义。 */
   function register_post_type(post_type: string, args: WP_Post_Type_Args = {}): WP_Post_Type {
     const name = post_type.toLowerCase().replace(/[^a-z0-9_-]/g, "");
@@ -96,7 +84,6 @@ export function createWordPressRegistry(captureVisibility?: () => () => boolean)
     const type = new WP_Taxonomy(taxonomy, object_type, structuredClone(args));
     indexType(type);
     taxonomies.set(taxonomy, type);
-    for (const name of type.object_type) link(type, name);
     for (const post of posts.values())
       if (post.taxonomies.includes(taxonomy)) register_taxonomy_for_object_type(taxonomy, post.name);
     return type;
@@ -106,7 +93,7 @@ export function createWordPressRegistry(captureVisibility?: () => () => boolean)
   function register_taxonomy_for_object_type(taxonomy: string, object_type: string): boolean {
     const type = taxonomies.get(taxonomy);
     if (!type || !posts.has(object_type)) return false;
-    link(type, object_type);
+    if (!type.object_type.includes(object_type)) type.object_type.push(object_type);
     return true;
   }
 
@@ -139,7 +126,10 @@ export function createWordPressRegistry(captureVisibility?: () => () => boolean)
   /** 返回关联指定对象类型的分类法标识。 */
   function get_object_taxonomies(object_type: string): string[] {
     if (posts.has(object_type) && !post_type_exists(object_type)) return [];
-    return [...(links.get(object_type) ?? [])].filter(taxonomy_exists);
+    // 与核心 get_object_taxonomies 一致，以注册顺序和当前关联为准，避免可变数组与反向索引不一致。
+    return [...taxonomies.values()]
+      .filter((type) => visible(type) && type.object_type.includes(object_type))
+      .map((type) => type.name);
   }
   /** 判断编辑功能是否可用，处理核心默认功能和编辑器隐含的自动保存支持。 */
   function post_type_supports(name: string, feature: string): boolean {

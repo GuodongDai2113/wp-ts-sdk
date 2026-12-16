@@ -1,4 +1,4 @@
-import type { RestRequester } from "../../../core/index.js";
+import type { RestRequester } from "../../../client/index.js";
 import type { ResourceConfig } from "../definitions.js";
 
 /** 写入中显式指定的父级关系，创建条目的来源编号不参与目标校验。 */

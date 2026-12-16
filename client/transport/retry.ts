@@ -1,6 +1,6 @@
 import { MAX_BACKOFF_MS } from "../config/index.js";
 import { HttpError } from "../errors/http-error.js";
-import { CoreError } from "../errors/base-error.js";
+import { ClientError } from "../errors/client-error.js";
 
 /** 重试执行器的配置。 */
 export interface RetryOptions {
@@ -64,7 +64,7 @@ export async function executeWithRetry<T>(operation: () => Promise<T>, options: 
       const nextRetry = retryNumber + 1;
       const retryable = options.shouldRetry
         ? options.shouldRetry(error, nextRetry)
-        : error instanceof CoreError && error.retryable;
+        : error instanceof ClientError && error.retryable;
       if (!retryable || nextRetry > options.attempts) throw error;
 
       const minimum = retryAfterMs(error);

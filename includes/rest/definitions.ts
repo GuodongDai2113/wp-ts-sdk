@@ -44,12 +44,29 @@ export interface ResourceConfig {
   hierarchical: boolean;
   /** 是否允许写入页面或自定义文章的菜单顺序。 */
   supportsMenuOrder?: boolean;
+  /** 当前文章控制器是否开放文章形式字段。 */
+  supportsPostFormats?: boolean;
 }
 
 /** 拒绝非法路径、重复路由与分类字段冲突。 */
 function checkedRoutes(registry: WordPressRegistry, selection?: Parameters<typeof deriveRoutes>[1]) {
   const configs = deriveRoutes(registry, selection);
-  const routes = new Set<string>();
+  // 专用控制器不参与通用路由推导，但必须阻止同名自定义类型误写其资源。
+  const routes = new Set([
+    "media",
+    "menus",
+    "menu-items",
+    "menu-locations",
+    "settings",
+    "plugins",
+    "themes",
+    "users",
+    "comments",
+    "types",
+    "taxonomies",
+    "statuses",
+    "search",
+  ]);
   for (const config of configs) {
     if (!/^[A-Za-z0-9_-]+$/.test(config.route)) throw new TypeError("Invalid REST route: " + config.route);
     const route = config.route.toLowerCase();

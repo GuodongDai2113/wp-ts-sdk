@@ -97,7 +97,7 @@ test("本地账号管理器不返回凭据，局部改名可保留密码，切�
   await manager.create(account("beta"));
   assert.deepEqual(saved, { name: "alpha", username: "tester", siteUrl: "https://example.invalid" });
   assert.deepEqual(await manager.get("alpha"), saved);
-  assert.deepEqual(Object.keys(manager).sort(), ["create", "get", "list", "remove", "update"]);
+  assert.deepEqual(Object.keys(manager).sort(), ["create", "createClient", "get", "list", "remove", "update"]);
   assert.deepEqual((await manager.list())[0], saved);
   await assert.rejects(manager.create(account("alpha")));
   await assert.rejects(manager.update("alpha", { name: "beta" }));
@@ -118,8 +118,7 @@ test("本地账号管理器不返回凭据，局部改名可保留密码，切�
 
 /** 通过模拟请求核对已保存账号的认证信息，不访问真实站点。 */
 async function verifyConnection(directory, expected) {
-  const client = await WordPressClient.fromSaved(expected.name, {
-    directory,
+  const client = await createAccountManager({ directory }).createClient(expected.name, {
     /** 同源子路径仅作用于本次连接。 */
     siteUrl: expected.siteUrl + "/blog",
     /** 在本地验证认证头并返回模拟响应。 */
@@ -134,8 +133,13 @@ async function verifyConnection(directory, expected) {
   await client.request({ method: "GET", path: "wp/v2/posts" });
 }
 
-test("两个公开入口均不暴露存储器、凭据读取方法或旧查询工具", async () => {
-  for (const entry of ["@jellydai/wp-ts-sdk", "@jellydai/wp-ts-sdk/core"]) {
+test("各公开入口均不暴露存储器、凭据读取方法或旧查询工具", async () => {
+  for (const entry of [
+    "@jellydai/wp-ts-sdk",
+    "@jellydai/wp-ts-sdk/client",
+    "@jellydai/wp-ts-sdk/accounts",
+    "@jellydai/wp-ts-sdk/includes",
+  ]) {
     const api = await import(entry);
     for (const key of [
       "AccountStore",
@@ -157,18 +161,44 @@ test("已保存账号拒绝跨源覆盖，缺失密钥时仍可读取摘要并�
   const directory = await workspace(t);
   const manager = createAccountManager({ directory });
   const saved = await manager.create(account("main"));
-  await assert.rejects(WordPressClient.fromSaved("missing", { directory }), /not found/);
-  await assert.rejects(
-    WordPressClient.fromSaved("main", { directory, siteUrl: "https://other.invalid" }),
-    /same origin/,
-  );
+  await assert.rejects(manager.createClient("missing"), /not found/);
+  await assert.rejects(manager.createClient("main", { siteUrl: "https://other.invalid" }), /same origin/);
   const file = join(directory, "accounts.json");
   const original = await readFile(file);
   await rm(join(directory, "accounts.key"));
   assert.deepEqual(await manager.get("main"), saved);
   assert.deepEqual(await manager.list(), [saved]);
-  await assert.rejects(WordPressClient.fromSaved("main", { directory }), /key is missing/);
+  await assert.rejects(manager.createClient("main"), /key is missing/);
   await assert.rejects(manager.create(account("another")), /key is missing/);
   assert.deepEqual(await readFile(file), original);
   assert.deepEqual(await readdir(directory), ["accounts.json"]);
+});
+
+test("账号变更和删除后，新旧客户端各自保留创建时的站点与身份", async (t) => {
+  const manager = createAccountManager({ directory: await workspace(t) });
+  const original = account("first");
+  const updated = { ...account("second"), siteUrl: "https://second.invalid", username: "editor" };
+  const calls = [];
+  /** 记录模拟请求使用的站点和认证头，不访问实际站点。 */
+  async function fetchImplementation(url, init) {
+    calls.push([new URL(url).origin, new Headers(init.headers).get("authorization")]);
+    return Response.json({});
+  }
+  await manager.create(original);
+  const first = await manager.createClient(original.name, { fetchImplementation });
+  await manager.update(original.name, updated);
+  const second = await manager.createClient(updated.name, { fetchImplementation });
+  await manager.remove(updated.name);
+  await assert.rejects(manager.createClient(updated.name), /not found/);
+
+  for (const [client, expected] of [
+    [first, original],
+    [second, updated],
+  ]) {
+    assert.ok(client instanceof WordPressClient);
+    assert.deepEqual(JSON.parse(JSON.stringify(client)), { name: expected.name, siteUrl: expected.siteUrl });
+    await client.request({ method: "GET", path: "wp/v2/posts" });
+    const token = Buffer.from(expected.username + ":" + expected.appPassword).toString("base64");
+    assert.deepEqual(calls.shift(), [expected.siteUrl, "Basic " + token]);
+  }
 });

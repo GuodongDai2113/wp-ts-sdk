@@ -1,5 +1,5 @@
 import { taxonomyFields } from "../taxonomy.js";
-import type { QueryValue } from "../../../core/index.js";
+import type { QueryValue } from "../../../client/internal.js";
 import type { WordPressRegistry } from "../../registry/index.js";
 import { WP_Query, type WP_Query_Args } from "../../models/post-query.js";
 import { WP_Term_Query, type WP_Term_Query_Args } from "../../models/term-query.js";
@@ -131,7 +131,8 @@ function taxonomyFilters(group: WP_Tax_Query, registry: WordPressRegistry, post_
       typeof clause.include_children !== "boolean"
     )
       throw new TypeError("Unsupported query.tax_query clause.");
-    const tax = getResourceTargetConfig({ type: "taxonomy", taxonomy: clause.taxonomy }, registry);
+    const tax = registry.get_taxonomy(clause.taxonomy);
+    if (!tax || !tax.show_in_rest) throw new TypeError("Unknown taxonomy: " + clause.taxonomy);
     const terms = clause.terms.map((term) =>
       typeof term === "string" && /^\d+$/.test(term) ? Number(term) : typeof term === "number" ? term : NaN,
     );

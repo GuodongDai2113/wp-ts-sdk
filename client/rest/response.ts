@@ -1,5 +1,5 @@
 import type { ResponseType } from "../contracts/response.js";
-import { CoreError } from "../errors/base-error.js";
+import { ClientError } from "../errors/client-error.js";
 import { NetworkError } from "../errors/network-error.js";
 import { HttpError } from "../errors/http-error.js";
 import { WordPressError } from "../errors/wordpress-error.js";
@@ -8,7 +8,7 @@ import { headersToRecord } from "../transport/headers.js";
 
 import { isWordPressErrorPayload } from "./error-parser.js";
 import { DEFAULT_MAX_RESPONSE_BYTES } from "../config/index.js";
-import { redactUrl } from "./url.js";
+import { redactUrl } from "../transport/url.js";
 
 /** 只保留限流和重试相关的响应头，避免将认证信息写入异常。 */
 function errorContext(response: Response, url: string) {
@@ -56,7 +56,7 @@ async function readResponseBytes(
   const declaredLength = Number(response.headers.get("content-length"));
   if (Number.isFinite(declaredLength) && declaredLength > maxResponseBytes) {
     void response.body?.cancel().catch(() => undefined);
-    throw new CoreError(`WordPress response body exceeds ${maxResponseBytes} bytes.`, { code: "RESPONSE_TOO_LARGE" });
+    throw new ClientError(`WordPress response body exceeds ${maxResponseBytes} bytes.`, { code: "RESPONSE_TOO_LARGE" });
   }
   const reader = response.body.getReader();
   /** 超时或外部取消时中断流读取，包含无法自行响应 Fetch 信号的流。 */
@@ -74,7 +74,7 @@ async function readResponseBytes(
       received += value.byteLength;
       if (received > maxResponseBytes) {
         void reader.cancel("response_too_large").catch(() => undefined);
-        throw new CoreError(`WordPress response body exceeds ${maxResponseBytes} bytes.`, {
+        throw new ClientError(`WordPress response body exceeds ${maxResponseBytes} bytes.`, {
           code: "RESPONSE_TOO_LARGE",
         });
       }
@@ -82,7 +82,7 @@ async function readResponseBytes(
     }
   } catch (error) {
     if (signal?.aborted) throw signal.reason;
-    if (error instanceof CoreError) throw error;
+    if (error instanceof ClientError) throw error;
     throw new NetworkError("Unable to read the HTTP response body.", {
       cause: error,
     });
@@ -131,7 +131,7 @@ async function parseBody(
       return JSON.parse(text);
     } catch (error) {
       if (responseType === "json" || contentType.includes("json")) {
-        throw new CoreError("The server returned invalid JSON.", {
+        throw new ClientError("The server returned invalid JSON.", {
           code: "INVALID_JSON_RESPONSE",
           cause: error,
         });
@@ -168,7 +168,7 @@ export async function parseResponse<TData = unknown>(
   try {
     data = await parseBody(response, maxResponseBytes, signal, response.ok ? responseType : "auto");
   } catch (error) {
-    if (response.ok || !(error instanceof CoreError) || error.code !== "INVALID_JSON_RESPONSE") throw error;
+    if (response.ok || !(error instanceof ClientError) || error.code !== "INVALID_JSON_RESPONSE") throw error;
     throw new HttpError(`HTTP request failed with status ${response.status}.`, {
       ...errorContext(response, url),
       cause: error,

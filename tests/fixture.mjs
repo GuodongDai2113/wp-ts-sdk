@@ -1,4 +1,4 @@
-import { createAccountManager } from "@jellydai/wp-ts-sdk/core";
+import { createAccountManager } from "@jellydai/wp-ts-sdk/accounts";
 
 /** 构造仅用于本地读写测试的虚拟账号，每个账号使用不同的测试密码。 */
 export function account(name) {

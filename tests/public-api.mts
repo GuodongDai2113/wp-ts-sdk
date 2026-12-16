@@ -30,17 +30,17 @@ export async function verifyPublicApi(wp: WordPress, status: PluginStatus) {
   return { pages, entry, file, plugins, themes, definitions, posts };
 }
 
+import { ClientError, type WordPressClient } from "@jellydai/wp-ts-sdk/client";
 import {
   createAccountManager,
-  WordPressClient,
   type Account,
   type AccountManager,
   type AccountManagerOptions,
   type CreateAccountInput,
   type UpdateAccountInput,
-} from "@jellydai/wp-ts-sdk";
+} from "@jellydai/wp-ts-sdk/accounts";
 
-/** 编译验证账号管理接口与客户端共享目录，且摘要不暴露应用密码。 */
+/** 编译验证账号管理器创建独立客户端，且摘要不暴露应用密码。 */
 export async function verifyAccounts(
   options: AccountManagerOptions,
   input: CreateAccountInput,
@@ -53,7 +53,10 @@ export async function verifyAccounts(
   // @ts-expect-error 管理器不提供前端分页查询。
   manager.query();
   const updated = await manager.update(saved.name, patch);
-  return WordPressClient.fromSaved(updated.name, options);
+  const client: WordPressClient = await manager.createClient(updated.name, { communication: { retryAttempts: 0 } });
+  // @ts-expect-error 从账号创建客户端时不允许覆盖认证身份。
+  await manager.createClient(updated.name, { authentication: { token: "test" } });
+  return client;
 }
 
 /** 验证批处理方法和传输选项在编译阶段受到约束。 */
@@ -65,4 +68,35 @@ export async function verifyBatchContract(client: WordPressClient) {
   await client.batch([{ id: "read", request: { method: "GET", path: "wp/v2/posts" } }]);
   // @ts-expect-error 子请求不得独立配置超时。
   await client.batch([{ id: "write", request: { method: "POST", path: "wp/v2/posts", timeoutMs: 100 } }]);
+}
+
+/** 仅验证公开声明中的永久删除快照和回收响应类型，不执行删除。 */
+export async function verifyDeletionTypes(wp: WordPress) {
+  const term = await wp.wp_delete_term(7);
+  const id: number | undefined = term.previous.id;
+  const post = await wp.rest.delete({ target: wp.rest.resolve("post", "post"), id: 7, force: true });
+  const deleted: true = post.deleted;
+  const media = await wp.delete_media(7);
+  const mediaId: number = media.deleted ? media.previous.id : media.id;
+  return { id, deleted, mediaId };
+}
+
+/** 校验附件尺寸、上传选项及经典菜单排序在公开入口的声明。 */
+export async function verifyMediaMenu(wp: WordPress, blob: Blob) {
+  const uploaded = await wp.upload_media(blob, "example.png", { generate_sub_sizes: false, convert_format: false });
+  const processed = await wp.create_media_subsizes(uploaded.id);
+  const thumbnail: string | undefined = processed.media_details?.sizes?.thumbnail?.source_url;
+  const missing: string[] | undefined = processed.missing_image_sizes;
+  const items = wp.iterate_menu_items({ menus: 1, include: [4, 5], orderby: "include", order: "asc" });
+  // @ts-expect-error 上传策略不能用于附件更新。
+  await wp.update_media(uploaded.id, { generate_sub_sizes: true });
+  return { thumbnail, missing, items };
+}
+
+/** 验证公开异常类型和批处理失败项共享客户端异常基类。 */
+export function verifyClientError(
+  item: import("@jellydai/wp-ts-sdk/client").BatchResultItem,
+  options: import("@jellydai/wp-ts-sdk/client").ClientErrorOptions,
+): import("@jellydai/wp-ts-sdk").ClientError {
+  return item.state === "failed" ? item.error : new ClientError("测试", options);
 }

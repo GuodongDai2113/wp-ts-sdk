@@ -10,5 +10,5 @@
     "noEmitOnError": true,
     "forceConsistentCasingInFileNames": true
   },
-  "include": ["index.ts", "core/**/*.ts", "includes/**/*.ts"]
+  "include": ["index.ts", "client/**/*.ts", "accounts/**/*.ts", "includes/**/*.ts"]
 }

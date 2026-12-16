@@ -72,6 +72,8 @@ export class WP_Post_Type extends WP_Object_Type {
       (!Object.keys(this.cap).length &&
         !Array.isArray(args.capability_type) &&
         ["post", "page"].includes(this.capability_type));
+    const plural = Array.isArray(args.capability_type) ? args.capability_type[1] : this.capability_type + "s";
+    this.cap = postCapabilities(this.capability_type, plural, this.map_meta_cap, this.cap);
     this.supports = args.supports ?? [];
     this.register_meta_box_cb = args.register_meta_box_cb ?? null;
     this.taxonomies = [...new Set(args.taxonomies)];
@@ -85,4 +87,24 @@ export class WP_Post_Type extends WP_Object_Type {
     this.autosave_rest_controller_class = args.autosave_rest_controller_class ?? false;
     this.late_route_registration = args.late_route_registration ?? false;
   }
+}
+
+/** 根据核心 get_post_type_capabilities 生成权限名称，实际授权仍由站点判断。 */
+function postCapabilities(
+  singular: string,
+  plural: string,
+  map: boolean,
+  overrides: Record<string, string>,
+): Record<string, string> {
+  const caps: Record<string, string> = {};
+  for (const action of ["edit", "read", "delete"]) caps[action + "_post"] = action + "_" + singular;
+  const actions = ["edit", "edit_others", "delete", "publish", "read_private"];
+  if (map) {
+    caps.read = "read";
+    actions.push("delete_private", "delete_published", "delete_others", "edit_private", "edit_published");
+  }
+  for (const action of actions) caps[action + "_posts"] = action + "_" + plural;
+  const result = { ...caps, ...overrides };
+  result.create_posts ??= result.edit_posts;
+  return result;
 }

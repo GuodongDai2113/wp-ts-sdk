@@ -14,6 +14,9 @@ export function assertTaxonomyIds(ids: number[] | undefined, label: string): voi
 /** 统一检查两类请求体中的可选字段。 */
 type AnyResourceBodyInput = Partial<PostResourceBodyInput & TaxonomyResourceBodyInput>;
 
+/** WordPress get_post_format_slugs 返回的原生文章形式。 */
+const formats = new Set(["standard", "aside", "chat", "gallery", "link", "image", "quote", "status", "video", "audio"]);
+
 /** 两种控制器只接收各自的原生字段。 */
 const postKeys = new Set<string>([
   "post_title",
@@ -118,10 +121,7 @@ export function buildResourceBody(
   if (bodyInput.sticky && bodyInput.post_password) throw new TypeError("Sticky posts cannot be password protected.");
   if (bodyInput.template !== undefined && typeof bodyInput.template !== "string")
     throw new TypeError("Invalid template.");
-  if (
-    bodyInput.format !== undefined &&
-    (config.wpName !== "post" || typeof bodyInput.format !== "string" || !bodyInput.format.trim())
-  )
+  if (bodyInput.format !== undefined && (!config.supportsPostFormats || !formats.has(bodyInput.format)))
     throw new TypeError("Invalid post format.");
   const author =
     typeof bodyInput.post_author === "string" && /^\d+$/.test(bodyInput.post_author)
@@ -179,6 +179,7 @@ export function buildResourceBody(
 
 /** 将删除意图转换为原生 REST 参数。分类项没有回收站，文章默认移入回收站。 */
 export function resolveDeleteForce(config: ResourceConfig, force?: boolean): boolean {
+  if (force !== undefined && typeof force !== "boolean") throw new TypeError("Invalid force.");
   if (config.type === "taxonomy") {
     if (force === false) throw new TypeError("Terms cannot be trashed. Omit force for permanent deletion.");
     return true;

@@ -1,4 +1,4 @@
-import type { RestRequester } from "../../core/index.js";
+import type { RestRequester } from "../../client/index.js";
 import { endpoints, contextQuery, slug, type ReadContext } from "../rest/endpoints.js";
 import { isJsonObject } from "../shared/objects.js";
 
@@ -84,14 +84,19 @@ function validSetting(key: string, value: unknown): boolean {
   switch (key) {
     case "title":
     case "description":
-    case "url":
-    case "email":
     case "timezone":
     case "language":
     case "date_format":
     case "time_format":
     case "default_post_format":
       return typeof value === "string";
+    case "url": {
+      if (typeof value !== "string" || !URL.canParse(value)) return false;
+      const address = new URL(value);
+      return ["http:", "https:"].includes(address.protocol) && !address.username && !address.password;
+    }
+    case "email":
+      return typeof value === "string" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
     case "start_of_week":
       return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 6;
     case "use_smilies":

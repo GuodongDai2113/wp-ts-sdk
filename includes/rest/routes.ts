@@ -5,7 +5,8 @@ import type { ResourceConfig, ResourceType } from "./definitions.js";
 
 /** 通用资源请求固定发往 wp/v2，防止自定义命名空间意外落入同名核心路由。 */
 function resourceRoute(type: WP_Object_Type): string {
-  if (type.rest_namespace !== "wp/v2") throw new TypeError("Unsupported resource namespace: " + type.rest_namespace);
+  if (type.rest_namespace && type.rest_namespace !== "wp/v2")
+    throw new TypeError("Unsupported resource namespace: " + type.rest_namespace);
   return type.rest_base || type.name;
 }
 
@@ -28,17 +29,18 @@ export function deriveRoutes(registry: WordPressRegistry, selection?: Selection)
   const candidates = selected ? registry.get_rest_candidates(resourceRoute(selected)) : undefined;
   const posts = candidates
     ? candidates
-        .filter((type) => type instanceof WP_Post_Type && type.rest_namespace === "wp/v2")
+        .filter((type) => type instanceof WP_Post_Type && (!type.rest_namespace || type.rest_namespace === "wp/v2"))
         .map((type) => type.name)
     : registry.get_post_types();
   const taxonomies = candidates
     ? candidates
-        .filter((type) => !(type instanceof WP_Post_Type) && type.rest_namespace === "wp/v2")
+        .filter((type) => !(type instanceof WP_Post_Type) && (!type.rest_namespace || type.rest_namespace === "wp/v2"))
         .map((type) => type.name)
     : registry.get_taxonomies();
   for (const name of posts) {
     const post = registry.get_post_type_object(name);
     if (!post || (post._builtin && !["post", "page"].includes(name)) || !post.show_in_rest) continue;
+    if (post.rest_namespace && post.rest_namespace !== "wp/v2") continue;
     const config: ResourceConfig = {
       /** 文章类型使用通用文章端点。 */
       type: "post",
@@ -49,15 +51,19 @@ export function deriveRoutes(registry: WordPressRegistry, selection?: Selection)
       /** 控制父级筛选与赋值。 */
       hierarchical: post.hierarchical,
       /** 核心控制器通过页面属性功能开放菜单顺序。 */
-      supportsMenuOrder: registry.post_type_supports(name, "page-attributes"),
+      supportsMenuOrder: name === "page" || registry.post_type_supports(name, "page-attributes"),
+      /** 内置文章使用固定架构，自定义类型遵循注册的功能。 */
+      supportsPostFormats: name === "post" || (name !== "page" && registry.post_type_supports(name, "post-formats")),
     };
     const fields = new Map<string, string>();
     for (const key of registry.get_object_taxonomies(name)) {
       const tax = registry.get_taxonomy(key);
       if (!tax || !tax.show_in_rest) continue;
-      if (key === "category") config.categoryField = resourceRoute(tax);
-      else if (key === "post_tag") config.tagField = resourceRoute(tax);
-      else fields.set(key, resourceRoute(tax));
+      // 文章控制器使用分类法的字段名，独立分类法端点的命名空间不影响文章字段。
+      const field = tax.rest_base || tax.name;
+      if (key === "category") config.categoryField = field;
+      else if (key === "post_tag") config.tagField = field;
+      else fields.set(key, field);
     }
     if (fields.size) config.taxonomies = Object.fromEntries(fields);
     definitions.push(config);
@@ -66,6 +72,7 @@ export function deriveRoutes(registry: WordPressRegistry, selection?: Selection)
     const taxonomy = registry.get_taxonomy(name);
     if (!taxonomy || (taxonomy._builtin && !["category", "post_tag"].includes(name)) || !taxonomy.show_in_rest)
       continue;
+    if (taxonomy.rest_namespace && taxonomy.rest_namespace !== "wp/v2") continue;
     definitions.push({
       /** 分类项沿用永久删除策略。 */
       type: "taxonomy",

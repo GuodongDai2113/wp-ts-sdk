@@ -1,4 +1,4 @@
-import type { RestRequester } from "../../core/index.js";
+import type { RestRequester } from "../../client/index.js";
 import {
   assertOptionalNonNegativeId,
   assertPositiveId,
@@ -6,8 +6,40 @@ import {
   assertDateTime,
 } from "../shared/validation.js";
 import { compactObject, isJsonObject } from "../shared/objects.js";
-import { checkedFields, endpoints } from "../rest/endpoints.js";
+import { checkedFields, endpoints, deletionResult } from "../rest/endpoints.js";
 import { iterateCollection } from "../rest/iterate.js";
+
+/** 单个图片尺寸的文件与显示信息。 */
+export interface MediaSize extends Record<string, unknown> {
+  /** 此尺寸的图片宽度，单位为像素。 */
+  width?: number;
+  /** 此尺寸的图片高度，单位为像素。 */
+  height?: number;
+  /** 该尺寸在媒体库中的文件名。 */
+  file?: string;
+  /** 对应文件的完整访问地址。 */
+  source_url?: string;
+  /** 实际输出文件的 MIME 类型。 */
+  mime_type?: string;
+}
+
+/** 图片元数据，保留其他附件类型或插件提供的字段。 */
+export interface MediaDetails extends Record<string, unknown> {
+  /** 当前附件的宽度，单位为像素。 */
+  width?: number;
+  /** 当前附件的高度，单位为像素。 */
+  height?: number;
+  /** 按站点注册的尺寸名称索引可用图片。 */
+  sizes?: Record<string, MediaSize>;
+}
+
+/** 区分编辑上下文的原文与已渲染内容。 */
+export interface MediaText {
+  /** 编辑上下文可读取的原文。 */
+  raw?: string;
+  /** 服务端渲染的内容。 */
+  rendered?: string;
+}
 
 /** 媒体响应保留站点追加字段和不同上下文中的原文、渲染值。 */
 export interface MediaItem extends Record<string, unknown> {
@@ -22,7 +54,21 @@ export interface MediaItem extends Record<string, unknown> {
   /** 关联文章编号。 */
   post?: number | null;
   /** 缩略图及尺寸等元信息。 */
-  media_details?: Record<string, unknown>;
+  media_details?: MediaDetails;
+  /** 媒体标题。 */
+  title?: MediaText;
+  /** 附件说明。 */
+  caption?: MediaText;
+  /** 详细描述。 */
+  description?: MediaText;
+  /** 编辑上下文下待生成的图片尺寸名称。 */
+  missing_image_sizes?: string[];
+  /** 编辑链起始附件的编号，零表示未关联原图。 */
+  edit_root?: number;
+  /** 编辑上下文可见的文件名。 */
+  filename?: string;
+  /** 编辑上下文可见的文件大小，单位为字节。 */
+  filesize?: number | null;
 }
 
 /** 媒体上传与编辑共用字段，空字符串表示清空。 */
@@ -39,10 +85,20 @@ export interface MediaFields {
   post?: number;
 }
 
+/** 上传专用选项，未指定的处理策略使用站点默认值。 */
+export interface MediaUploadFields extends MediaFields {
+  /** 是否在上传时生成子尺寸，关闭时也会影响自动旋转与大图缩放。 */
+  generate_sub_sizes?: boolean;
+  /** 是否允许站点在上传时转换图片格式。 */
+  convert_format?: boolean;
+}
+
 /** 媒体库分页及筛选条件。 */
 export interface MediaQuery {
   /** 起始页码。 */
   page?: number;
+  /** 跳过的附件数，与 page 互斥。 */
+  offset?: number;
   /** 每页数量。 */
   per_page?: number;
   /** 搜索关键字。 */
@@ -152,8 +208,11 @@ export function createMediaApi(client: RestRequester) {
   /** 分页获取媒体列表，保留分页响应头。 */
   async function get_media_items(args: MediaQuery = {}) {
     assertOptionalNonNegativeId(args.parent, "Parent");
+    assertOptionalNonNegativeId(args.offset, "Offset");
+    if (args.offset !== undefined && args.page !== undefined) throw new TypeError("Choose page or offset.");
     const query = checkedFields(args, [
       "page",
+      "offset",
       "per_page",
       "search",
       "parent",
@@ -185,8 +244,18 @@ export function createMediaApi(client: RestRequester) {
     if (args.order !== undefined && !["asc", "desc"].includes(args.order)) throw new TypeError("Invalid order.");
     if (args.orderby !== undefined && !["date", "modified", "id", "title", "include"].includes(args.orderby))
       throw new TypeError("Invalid orderby.");
+    // WordPress 会忽略不在站点许可列表中的 MIME，全部失效时甚至会返回未筛选集合。
+    const kinds = new Set([args.media_type ?? []].flat());
+    const types = new Set([args.mime_type ?? []].flat());
     const result = await api.page<MediaItem>("media", { ...query });
-    for (const row of result.items) item(row);
+    for (const row of result.items) {
+      item(row);
+      if (!kinds.size && !types.size) continue;
+      const mime = row.mime_type;
+      if (typeof mime !== "string" || (!types.has(mime) && !kinds.has(mime.split("/")[0]))) {
+        throw new Error("WordPress returned media outside the requested MIME filters.");
+      }
+    }
     return result;
   }
 
@@ -195,7 +264,14 @@ export function createMediaApi(client: RestRequester) {
     /** 按页惰性遍历媒体，提前结束时不再请求下一页。 */
     iterate_media(args: MediaQuery = {}) {
       const filters = structuredClone(args);
-      return iterateCollection((page) => get_media_items({ ...filters, page }), filters.page);
+      if (filters.offset !== undefined && filters.page !== undefined) throw new TypeError("Choose page or offset.");
+      if (filters.offset !== undefined) filters.per_page ??= 10;
+      return iterateCollection(
+        (page, offset) => get_media_items({ ...filters, page, offset }),
+        filters.page,
+        filters.offset,
+        filters.per_page,
+      );
     },
     /** 读取单个附件。 */
     async get_media(id: number, context?: "view" | "edit") {
@@ -213,9 +289,11 @@ export function createMediaApi(client: RestRequester) {
         throw new TypeError("Expected an attachment source URL.");
       if (!Array.isArray(modifiers) || !modifiers.length) throw new TypeError("Missing image modifiers.");
       for (const modifier of modifiers) checkModifier(modifier);
-      return item(
+      const edited = item(
         await api.object<MediaItem>("media/" + id + "/edit", undefined, { src, modifiers, ...fields(input) }),
       );
+      if (edited.id === id) throw new Error("Image edit did not return a new attachment.");
+      return edited;
     },
     /** 为已有附件补生成缺失的图片尺寸。 */
     async create_media_subsizes(id: number) {
@@ -229,7 +307,7 @@ export function createMediaApi(client: RestRequester) {
       );
     },
     /** 单次表单上传文件与说明，由 Fetch 自动生成 multipart 边界。 */
-    async upload_media(file: Blob, filename: string, input: MediaFields = {}) {
+    async upload_media(file: Blob, filename: string, input: MediaUploadFields = {}) {
       if (!(file instanceof Blob) || !file.size) throw new TypeError("Expected a non-empty Blob.");
       if (
         typeof filename !== "string" ||
@@ -238,9 +316,16 @@ export function createMediaApi(client: RestRequester) {
         /^\.{1,2}$/.test(filename)
       )
         throw new TypeError("Invalid filename.");
+      if (!isJsonObject(input)) throw new TypeError("Expected media fields.");
+      const { generate_sub_sizes, convert_format, ...metadata } = input;
       const body = new FormData();
+      for (const [key, value] of Object.entries({ generate_sub_sizes, convert_format })) {
+        if (value === undefined) continue;
+        if (typeof value !== "boolean") throw new TypeError("Invalid upload option: " + key);
+        body.set(key, String(value));
+      }
       body.set("file", file, filename);
-      for (const [key, value] of Object.entries(fields(input))) body.set(key, String(value));
+      for (const [key, value] of Object.entries(fields(metadata))) body.set(key, String(value));
       return item((await client.request<MediaItem>({ method: "POST", path, body, bodyFormat: "raw" })).data);
     },
     /** 仅修改调用方提供的附件信息。 */
@@ -254,13 +339,8 @@ export function createMediaApi(client: RestRequester) {
     async delete_media(id: number, force = false) {
       assertPositiveId(id, "Media id");
       if (typeof force !== "boolean") throw new TypeError("Invalid force.");
-      return (
-        await client.request<Record<string, unknown>>({
-          method: "DELETE",
-          path: path + "/" + id,
-          query: { force },
-        })
-      ).data;
+      const { data } = await client.request({ method: "DELETE", path: path + "/" + id, query: { force } });
+      return deletionResult<MediaItem>(data, id, force);
     },
   };
 }

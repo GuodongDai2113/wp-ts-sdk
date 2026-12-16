@@ -25,13 +25,13 @@ export default defineConfig(
   },
   {
     /** 账号文件解析与密钥异常需脱敏，禁止向上层暴露原始异常。 */
-    files: ["core/accounts/store.ts"],
+    files: ["accounts/store.ts"],
     /** 保留面向调用方的安全错误信息。 */
     rules: { "preserve-caught-error": "off" },
   },
   {
     /** 路径与文件名校验正则有意匹配控制字符。 */
-    files: ["core/rest/url.ts", "includes/resources/media.ts", "includes/resources/software.ts"],
+    files: ["client/rest/url.ts", "includes/resources/media.ts", "includes/resources/software.ts"],
     /** 允许显式列出被拒绝的控制字符范围。 */
     rules: { "no-control-regex": "off" },
   },

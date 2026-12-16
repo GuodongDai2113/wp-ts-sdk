@@ -1,7 +1,8 @@
 import { DEFAULT_BATCH_SIZE } from "../config/index.js";
-import { assertQuery, normalizeRestPath, serializeQuery, redactUrl } from "./url.js";
+import { assertQuery, normalizeRestPath, serializeQuery } from "./url.js";
+import { redactUrl } from "../transport/url.js";
 import { parsePagination } from "./response.js";
-import { CoreError } from "../errors/base-error.js";
+import { ClientError } from "../errors/client-error.js";
 import { HttpError } from "../errors/http-error.js";
 import { WordPressError } from "../errors/wordpress-error.js";
 import type {
@@ -137,7 +138,7 @@ function normalizeSubresponseHeaders(headers: WordPressBatchSubresponse["headers
       typeof value !== "string" &&
       (!Array.isArray(value) || value.some((entry) => typeof entry !== "string"))
     ) {
-      throw new CoreError("Invalid batch response headers.", {
+      throw new ClientError("Invalid batch response headers.", {
         code: "INVALID_BATCH_RESPONSE",
       });
     }
@@ -205,7 +206,7 @@ export function parseBatchResponse<TData = unknown>(
 ): BatchResult<TData> {
   const subresponses = response.data?.responses;
   if (!Array.isArray(subresponses) || subresponses.length !== items.length) {
-    throw new CoreError("WordPress batch response does not match the submitted request count.", {
+    throw new ClientError("WordPress batch response does not match the submitted request count.", {
       code: "INVALID_BATCH_RESPONSE",
       details: {
         expected: items.length,
@@ -221,19 +222,19 @@ export function parseBatchResponse<TData = unknown>(
       return {
         id: item.id,
         state: "failed",
-        error: new CoreError("Batch validation prevented this item from executing.", {
+        error: new ClientError("Batch validation prevented this item from executing.", {
           code: "BATCH_VALIDATION_ABORTED",
         }),
       };
     }
     if (!subresponse || typeof subresponse !== "object") {
-      throw new CoreError("Invalid batch subresponse.", {
+      throw new ClientError("Invalid batch subresponse.", {
         code: "INVALID_BATCH_RESPONSE",
         details: { index },
       });
     }
     if (!Number.isSafeInteger(subresponse.status) || subresponse.status < 100 || subresponse.status > 599) {
-      throw new CoreError("WordPress batch response contains an invalid subresponse status.", {
+      throw new ClientError("WordPress batch response contains an invalid subresponse status.", {
         code: "INVALID_BATCH_RESPONSE",
         details: { index, status: subresponse.status },
       });

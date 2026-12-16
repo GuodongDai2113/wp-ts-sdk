@@ -9,6 +9,11 @@ test("远程对象省略未知字段，保留零值、原始字段和本地初�
   assert.equal(post.post_parent, 0);
   assert.equal(post.meta.rating, 0);
   assert.equal(post.rest_fields.extra, false);
+  assert.equal(post.tag_ids, undefined);
+  const linked = postFromRest({ id: 2, categories: [3], tags: [] });
+  assert.deepEqual(linked.tag_ids, []);
+  linked.post_category.push(5);
+  assert.deepEqual(linked.rest_fields.categories, [3]);
   for (const key of ["post_author", "post_status", "post_password", "comment_status", "rest_fields"])
     assert.equal(Object.hasOwn(post.to_array(), key), false);
   const term = termFromRest({ id: 2, count: 0, meta: { key: false } });
@@ -85,7 +90,7 @@ test("集合按页或偏移量遍历，保留筛选条件并支持提前退出",
   );
   assert.ok(calls.every((q) => q.hide_empty === false && q.per_page === 2));
   calls.length = 0;
-  assert.equal((await Array.fromAsync(wp.iterate_terms({ offset: 1, number: 2 }))).length, 4);
+  assert.equal((await Array.fromAsync(wp.iterate_terms({ taxonomy: "post_tag", offset: 1, number: 2 }))).length, 4);
   assert.deepEqual(
     calls.map((q) => q.offset),
     [1, 3],
@@ -115,12 +120,19 @@ test("媒体使用带边界的表单上传，支持读取、编辑、关联和�
       /** 通过 Web Request 检查实际序列化后的 HTTP 内容。 */
       async fetchImplementation(url, init) {
         requests.push(new Request(url, init));
+        if (init.method === "DELETE" && new URL(url).searchParams.get("force") === "true")
+          return Response.json({ deleted: true, previous: { id: 8 } });
         return Response.json({ id: 8, source_url: "https://example.invalid/photo.png", post: 1 });
       },
     }),
   );
   const file = new Blob(["sample"], { type: "image/png" });
-  const media = await wp.upload_media(file, "photo.png", { alt_text: "示例", post: 1 });
+  const media = await wp.upload_media(file, "photo.png", {
+    alt_text: "示例",
+    post: 1,
+    generate_sub_sizes: false,
+    convert_format: true,
+  });
   assert.equal(media.id, 8);
   const upload = requests.at(-1);
   assert.equal(new URL(upload.url).pathname, "/wp-json/wp/v2/media");
@@ -130,6 +142,8 @@ test("媒体使用带边界的表单上传，支持读取、编辑、关联和�
   assert.equal(await form.get("file").text(), "sample");
   assert.equal(form.get("alt_text"), "示例");
   assert.equal(form.get("post"), "1");
+  assert.equal(form.get("generate_sub_sizes"), "false");
+  assert.equal(form.get("convert_format"), "true");
   assert.equal((await wp.get_media(8)).id, 8);
   assert.equal((await wp.get_post(8, "attachment")).post_parent, 1);
   await wp.update_media(8, { alt_text: "", post: 0 });

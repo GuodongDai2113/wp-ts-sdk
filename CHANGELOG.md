@@ -1,10 +1,5 @@
 # 更新记录
 
-## [Unreleased]
-
-- **不兼容变更**　账号管理改用 `createAccountManager()` 的 `create/get/list/update/remove`，移除公开的 `ConfigStore`、旧查询工具、分页和 `passwordSet`。原有账号目录、文件格式和密钥继续沿用。
-- **不兼容变更**　`WordPressClient.fromSaved({ client, siteUrl }, context)` 改为 `WordPressClient.fromSaved(client, { siteUrl, directory, communication, fetchImplementation })`。旧选项 `accountDirectory`、`fetchImpl` 分别改名为 `directory`、`fetchImplementation`。
-
 ## [0.1.0]
 
 - 提供 ESM 客户端、类型声明、多站点账号管理和跨进程写入锁。

@@ -23,6 +23,16 @@ function integer(value: unknown): number | undefined {
   return typeof value === "number" && Number.isSafeInteger(value) ? value : undefined;
 }
 
+/** 复制分类关系，保留空数组和缺失字段的区别，避免错误编号参与后续写入。 */
+function termIds(value: unknown): number[] | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value)) throw new TypeError("Expected term IDs.");
+  return value.map((id) => {
+    assertPositiveId(id, "Term id");
+    return id;
+  });
+}
+
 /** 将 REST 文章或附件转换为核心对象。缺失字段保持未定义。 */
 export function postFromRest(row: Record<string, unknown>, postType = "post"): WP_Post {
   assertPositiveId(row.id, "post.id");
@@ -30,6 +40,10 @@ export function postFromRest(row: Record<string, unknown>, postType = "post"): W
     {
       /** 特色图片编号，零表示未设置。 */
       featured_media: integer(row.featured_media),
+      /** 分类目录编号，保留空数组。 */
+      post_category: termIds(row.categories),
+      /** 标签名称需要另行从分类项端点读取。 */
+      tag_ids: termIds(row.tags),
       /** 页面或文章模板。 */
       template: text(row.template),
       /** 显式返回的置顶状态。 */

@@ -1,7 +1,7 @@
 import { taxonomyFields } from "../taxonomy.js";
 import { compactObject } from "../../shared/objects.js";
 import type { ResourceConfig } from "../definitions.js";
-import { type QueryParameters } from "../../../core/index.js";
+import { type QueryParameters } from "../../../client/index.js";
 import {
   assertOptionalNonNegativeId,
   assertDateTime,

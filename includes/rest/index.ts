@@ -1,13 +1,13 @@
-import { iterateCollection } from "./iterate.js";
-import type { RestRequester } from "../../core/index.js";
+import type { RestRequester } from "../../client/index.js";
 import type { WordPressRegistry } from "../registry/index.js";
 import {
   createResourceResolver,
   getResourceTargetConfig,
   getRestResources,
   type ResourceTarget,
+  type TaxonomyResourceTarget,
 } from "./definitions.js";
-import { getResource, readResourcePage } from "./read/query.js";
+import { getResource, readResourcePage, prepareResourcePage, iterateResourcePages } from "./read/query.js";
 import { createResource, updateResource, deleteResource } from "./write/mutation.js";
 import type {
   ResourceGetInput,
@@ -15,6 +15,9 @@ import type {
   ResourceCreateInput,
   ResourceUpdateInput,
   ResourceDeleteInput,
+  DeletionReceipt,
+  DeleteResult,
+  WordPressResourceEntity,
 } from "./types.js";
 
 export type {
@@ -26,10 +29,30 @@ export type {
 } from "./definitions.js";
 export type * from "./types.js";
 export type { ListResult, Pagination } from "./response.js";
-export * from "./batch.js";
+export {
+  executeWordPressBatch,
+  normalizeWordPressBatchError,
+  type BatchLimits,
+  type WordPressBatchSubresponse,
+  type BatchExecutionOutcome,
+  type BatchExecutionState,
+  type WordPressBatchRequest,
+  type WordPressBatchError,
+} from "./batch.js";
 
 /** 将原始 REST 资源操作绑定到指定站点，每次按当前注册表解析目标，保留响应中的扩展字段。 */
 export function createWordPressRest(client: RestRequester, registry: WordPressRegistry) {
+  /** 分类项及显式永久删除操作返回已验证的删除凭据。 */
+  function remove(
+    input: ResourceDeleteInput &
+      ({ /** 分类项目标。 */ target: TaxonomyResourceTarget } | { /** 明确请求永久删除。 */ force: true }),
+  ): Promise<DeletionReceipt<WordPressResourceEntity>>;
+  /** 运行时才能确定删除模式时，通过 deleted 判断返回值。 */
+  function remove(input: ResourceDeleteInput): Promise<DeleteResult<WordPressResourceEntity>>;
+  /** 将调用绑定到本站点并按当前注册表解析目标。 */
+  function remove(input: ResourceDeleteInput) {
+    return deleteResource(client, input, registry);
+  }
   return {
     /** 根据文章类型或分类法生成资源标识。 */
     resolve: createResourceResolver(registry),
@@ -41,11 +64,7 @@ export function createWordPressRest(client: RestRequester, registry: WordPressRe
     iterate(input: ResourceListInput) {
       const filters = structuredClone(input);
       if (filters.page !== undefined && filters.offset !== undefined) throw new TypeError("Choose page or offset.");
-      return iterateCollection(
-        (page, offset) => readResourcePage(client, { ...filters, page, offset }, registry),
-        filters.page,
-        filters.offset,
-      );
+      return iterateResourcePages(client, prepareResourcePage(filters, registry));
     },
     /** 按编号读取资源。 */
     get: (input: ResourceGetInput) => getResource(client, input, registry),
@@ -56,7 +75,7 @@ export function createWordPressRest(client: RestRequester, registry: WordPressRe
     /** 按编号更新资源并检查父级关系。 */
     update: (input: ResourceUpdateInput) => updateResource(client, input, registry),
     /** 按资源类型执行回收或永久删除。 */
-    delete: (input: ResourceDeleteInput) => deleteResource(client, input, registry),
+    delete: remove,
   };
 }
 

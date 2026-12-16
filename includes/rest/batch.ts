@@ -1,15 +1,13 @@
+import type { BatchRequester, QueryParameters, BatchResult } from "../../client/index.js";
 import {
   batchItemResponse,
-  chunkBatchEntries as chunkWordPressBatchEntries,
-  type BatchRequester,
+  chunkBatchEntries,
   type BatchLimits,
-  type QueryParameters,
-  type BatchResult,
   type WordPressBatchSubresponse,
-} from "../../core/index.js";
+} from "../../client/internal.js";
 import { isJsonObject } from "../shared/objects.js";
 
-export { chunkWordPressBatchEntries, type BatchLimits };
+export type { BatchLimits, WordPressBatchSubresponse };
 
 /** 发送给 WordPress batch/v1 的单个写入子请求。 */
 export interface WordPressBatchRequest {
@@ -17,7 +15,7 @@ export interface WordPressBatchRequest {
   method: "POST" | "DELETE";
   /** wp-json 根路径下的子请求路径。 */
   path: string;
-  /** 独立查询参数，由 core 按统一规则编码。 */
+  /** 独立查询参数，由 client 按统一规则编码。 */
   query?: QueryParameters;
   /** 已完成字段映射和校验的 REST 请求体。 */
   body: Record<string, unknown>;
@@ -79,7 +77,7 @@ export async function executeWordPressBatch<T extends { request: WordPressBatchR
   confirmsSuccess: (body: Record<string, unknown>, entry: T) => boolean,
   limits: BatchLimits,
 ): Promise<BatchExecutionOutcome<T>[]> {
-  const chunks = chunkWordPressBatchEntries(entries, label, limits);
+  const chunks = chunkBatchEntries(entries, label, limits);
   const outcomes: BatchExecutionOutcome<T>[] = [];
   let interrupted = false;
   for (const chunk of chunks) {
@@ -92,7 +90,7 @@ export async function executeWordPressBatch<T extends { request: WordPressBatchR
     try {
       batch = await client.batch<Record<string, unknown>>(
         chunk.map((entry, index) => ({ id: String(offset + index), request: entry.request })),
-        { validation: "normal", retryAttempts: 0 },
+        { validation: "normal", retryAttempts: 0, maxItems: limits.maxItems },
       );
       if (
         batch.items.length !== chunk.length ||

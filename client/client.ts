@@ -1,5 +1,4 @@
 import type { RestRequester, BatchRequester } from "./contracts/client.js";
-import type { AccountManagerOptions } from "./accounts/index.js";
 import {
   DEFAULT_REQUEST_TIMEOUT_MS,
   DEFAULT_RETRY_ATTEMPTS,
@@ -10,7 +9,6 @@ import {
 import type { CommunicationOptions, RestRequest } from "./contracts/request.js";
 import { normalizeBaseUrl, normalizeRoute, type RestRouteOptions } from "./rest/url.js";
 import { createAuthenticationHeaders, type AuthenticationConfig } from "./transport/authentication.js";
-import type { FetchImplementation } from "./transport/http.js";
 import { HttpTransport } from "./transport/http.js";
 import type {
   BatchOptions,
@@ -26,7 +24,7 @@ import { RequestDispatcher, normalizeRequest, type RequestBuilderOptions } from 
 
 /** 通信客户端的创建选项。 */
 export interface WordPressClientOptions {
-  /** 已保存客户名称；匿名或临时客户可以省略。 */
+  /** 可选的客户端名称，用于区分连接实例。 */
   name?: string;
   /** WordPress 站点根地址。 */
   baseUrl: string;
@@ -41,46 +39,15 @@ export interface WordPressClientOptions {
   /** 单个响应体允许读取的最大字节数。 */
   maxResponseBytes?: number;
   /** 可替换的 Fetch 实现。 */
-  fetchImplementation?: FetchImplementation;
-}
-
-/** 使用已保存账号创建客户端时可覆盖的连接选项。 */
-export interface SavedClientOptions
-  extends AccountManagerOptions, Omit<WordPressClientOptions, "authentication" | "name" | "baseUrl"> {
-  /** 临时覆盖站点路径，必须与保存的地址同源。 */
-  siteUrl?: string;
+  fetchImplementation?: typeof fetch;
 }
 
 /** 面向业务服务的统一 WordPress 通信客户端。 */
 export class WordPressClient implements RestRequester, BatchRequester {
-  /** 客户名称；匿名或临时客户为 undefined。 */
+  /** 创建实例时指定的名称，未指定时为 undefined。 */
   readonly name: string | undefined;
-  /** 当前客户实际请求的规范化站点根地址。 */
+  /** 当前客户端实际请求的规范化站点根地址。 */
   readonly siteUrl: string;
-
-  /** 按名称加载本地账号，仅允许在同源站点内临时切换路径。 */
-  static async fromSaved(name: string, options: SavedClientOptions = {}): Promise<WordPressClient> {
-    const { directory, siteUrl, communication, fetchImplementation, route, defaultHeaders, maxResponseBytes } = options;
-    const { AccountStore } = await import("./accounts/store.js");
-    const account = await new AccountStore({ directory }).getCredentials(name);
-    if (!account) throw new Error("Account not found.");
-    const baseUrl = normalizeBaseUrl(siteUrl === undefined ? account.siteUrl : siteUrl);
-    if (new URL(baseUrl).origin !== new URL(account.siteUrl).origin) {
-      throw new Error("Site URL override must have the same origin as the saved site URL.");
-    }
-    return new WordPressClient({
-      /** 使用已保存的规范化账号名称。 */
-      name: account.name,
-      baseUrl,
-      /** 认证信息仅供客户端内部构建请求头。 */
-      authentication: { username: account.username, applicationPassword: account.appPassword },
-      communication,
-      fetchImplementation,
-      route,
-      defaultHeaders,
-      maxResponseBytes,
-    });
-  }
 
   /** 对外序列化仅返回客户身份摘要，不包含认证信息。 */
   toJSON(): { name: string | undefined; siteUrl: string } {

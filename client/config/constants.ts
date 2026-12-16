@@ -15,7 +15,9 @@ export const DEFAULT_API_ROOT = "/wp-json";
 
 /** WordPress 默认允许单批执行的最大请求数，可由服务端过滤器调整。 */
 export const DEFAULT_BATCH_SIZE = 25;
+
 /** Node.js 定时器支持的最大毫秒数。 */
 export const MAX_TIMER_MS = 2_147_483_647;
+
 /** 自动重试最多等待一分钟，服务端要求更长等待时停止重试。 */
 export const MAX_BACKOFF_MS = 60_000;

@@ -1,4 +1,4 @@
-import type { RestResponse } from "../../core/index.js";
+import type { RestResponse } from "../../client/index.js";
 
 /** WordPress 分页响应头中的统计信息。 */
 export interface Pagination {

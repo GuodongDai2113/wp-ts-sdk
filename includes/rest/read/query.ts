@@ -1,7 +1,8 @@
 import type { WordPressRegistry } from "../../registry/index.js";
+import { iterateCollection } from "../iterate.js";
 import { toListResult, type ListResult } from "../response.js";
 import { getResourceTargetConfig } from "../definitions.js";
-import type { RestRequester } from "../../../core/index.js";
+import type { RestRequester } from "../../../client/index.js";
 import { assertOptionalNonNegativeId, assertPositiveId } from "../../shared/validation.js";
 import { type ResourceGetInput, type ResourceListInput, type WordPressResourceEntity } from "../types.js";
 import { collectionFields, validateCollection, buildResourceQuery } from "./filters.js";
@@ -16,23 +17,67 @@ export function prepareResourcePage(input: ResourceListInput, registry: WordPres
   if (input.page !== undefined) assertPositiveId(input.page, "Page");
   assertOptionalNonNegativeId(input.offset, "Offset");
   if (input.page !== undefined && input.offset !== undefined) throw new TypeError("Choose page or offset.");
+  // 层级分类法只接受页码。偏移模式显式发送窗口大小，保证计算和服务端一致。
+  const size = input.per_page ?? 10;
+  let { page, offset } = input;
+  let skip = 0;
+  if (config.type === "taxonomy" && config.hierarchical && offset !== undefined) {
+    page = Math.floor(offset / size) + 1;
+    assertPositiveId(page, "Page");
+    skip = offset % size;
+    offset = undefined;
+  }
   const query = {
-    ...buildResourceQuery(input, config, { page: input.page, per_page: input.per_page }),
+    ...buildResourceQuery(input, config, { page, per_page: input.offset === undefined ? input.per_page : size }),
     /** 偏移量模式仅发送 offset。 */
-    ...(input.offset === undefined ? {} : { offset: input.offset }),
+    ...(offset === undefined ? {} : { offset }),
     /** 仅请求指定的 REST 字段。 */
     _fields: input._fields,
   };
-  return { path: `wp/v2/${config.route}`, query };
+  return { path: `wp/v2/${config.route}`, query, page, offset, size, skip };
 }
 
-/** 根据已校验的请求读取一页数据，并保留原始响应字段。 */
+/** 保存已校验的路由、筛选参数和实际分页窗口。 */
+type PreparedPage = ReturnType<typeof prepareResourcePage>;
+
+/** 读取一个服务端分页窗口，保留筛选条件并确保页码和偏移量互斥。 */
+function readWindow(client: RestRequester, request: PreparedPage, page?: number, offset?: number) {
+  const query = {
+    ...request.query,
+    ...(page === undefined ? {} : { page }),
+    ...(offset === undefined ? {} : { offset }),
+  };
+  return client.request<WordPressResourceEntity[]>({ method: "GET", path: request.path, query }).then(toListResult);
+}
+
+/** 单页偏移查询最多读取两页，跨页时仅拼接所需的记录，保留原始总数。 */
 export async function executeResourcePage(
   client: RestRequester,
-  request: ReturnType<typeof prepareResourcePage>,
+  request: PreparedPage,
 ): Promise<ListResult<WordPressResourceEntity>> {
-  const { path, query } = request;
-  return client.request<WordPressResourceEntity[]>({ method: "GET", path, query }).then(toListResult);
+  const first = await readWindow(client, request);
+  const { skip, page } = request;
+  if (!skip || page === undefined) return first;
+  const items = first.items.slice(skip);
+  if (page < first.pagination.totalPages) {
+    const next = await readWindow(client, request, page + 1);
+    items.push(...next.items.slice(0, skip));
+  }
+  return { items, pagination: first.pagination };
+}
+
+/** 遍历时仅裁掉首个窗口的前缀，后续每个服务端页面只读取一次。 */
+export function iterateResourcePages(client: RestRequester, request: PreparedPage) {
+  return iterateCollection(
+    async (page, offset) => {
+      const result = await readWindow(client, request, page, offset);
+      if (request.skip && page === request.page) result.items = result.items.slice(request.skip);
+      return result;
+    },
+    request.page,
+    request.offset,
+    request.size,
+  );
 }
 
 /** 校验并读取单页 REST 集合。 */

@@ -33,10 +33,11 @@ test("经典菜单、位置和菜单项分别使用正确的集合及永久删�
   const entry = { id: 9, menus: 2, parent: 0 };
   const location = { name: "primary", menu: 2 };
   const { wp, calls } = fixture(
+    { primary: location },
     menu,
     [menu],
     menu,
-    menu,
+    { ...menu, locations: [] },
     { primary: location },
     location,
     entry,
@@ -47,6 +48,7 @@ test("经典菜单、位置和菜单项分别使用正确的集合及永久删�
     { deleted: true, previous: menu },
   );
   await wp.create_menu({ name: menu.name, locations: ["primary"], auto_add: false });
+  assert.equal(calls.shift().path, "menu-locations");
   assert.equal(calls[0].body.auto_add, false);
   assert.equal((await Array.fromAsync(wp.iterate_menus()))[0].id, 2);
   assert.equal(calls[1].query.get("hide_empty"), "false");
@@ -189,7 +191,7 @@ test("插件无分页头，安装默认停用，启停与删除独立，主题�
 });
 
 test("媒体按多个 MIME 类别筛选，编辑产生新编号，后处理保留原编号", async () => {
-  const { wp, calls } = fixture([{ id: 4 }], { id: 5 }, { id: 4 });
+  const { wp, calls } = fixture([{ id: 4, mime_type: "image/png" }], { id: 5 }, { id: 4 });
   await wp.get_media_items({ media_type: ["image", "video"], status: "inherit", include: [4], context: "edit" });
   assert.deepEqual(calls[0].query.getAll("media_type[]"), ["image", "video"]);
   const src = "https://example.invalid/photo.jpg";
@@ -231,4 +233,70 @@ test("分类查询支持层级、组内全部匹配、分类间并集与自定�
   assert.equal(calls[1].query.get("tags_exclude"), "3,4");
   await assert.rejects(wp.get_posts({ tag__in: [1], tax_query: [{ taxonomy: "post_tag", terms: [2] }] }), /Duplicate/);
   assert.equal(calls.length, 2);
+});
+
+test("菜单位置无效时不提交写入，位置清空和删除校验返回对象", async () => {
+  const { wp, calls } = fixture(
+    [],
+    { id: 2, locations: ["sidebar"] },
+    { deleted: true, previous: { id: 9 } },
+    { id: 7 },
+  );
+  await assert.rejects(wp.create_menu({ name: "测试", locations: ["footer", "footer"] }), /Duplicate/);
+  await assert.rejects(wp.create_menu({ name: "测试", locations: ["missing"] }), /Unknown menu location/);
+  assert.deepEqual(
+    calls.map((x) => x.method),
+    ["GET"],
+  );
+  await assert.rejects(wp.update_menu(2, { locations: [] }), /Unexpected menu locations/);
+  await assert.rejects(wp.delete_menu_item(8, true), /not confirmed/);
+  await assert.rejects(wp.get_menu(2), /Unexpected menu resource/);
+  assert.throws(() => wp.update_menu(undefined, { name: "测试" }), /Menu id/);
+  assert.throws(() => wp.update_menu_item(undefined, { title: "测试" }), /Menu item id/);
+  assert.equal(calls.length, 4);
+});
+
+test("菜单父链阻止跨菜单、间接循环和遗留子项，失败前只发出读取", async () => {
+  const root = { id: 1, menus: 7, parent: 0 };
+  const child = { id: 2, menus: 7, parent: 1 };
+  const grandchild = { id: 3, menus: 7, parent: 2 };
+  const { wp, calls } = fixture(root, grandchild, child, child, { id: 4, menus: 8, parent: 0 }, root, [root, child]);
+  await assert.rejects(wp.update_menu_item(1, { parent: 3 }), /cycle/);
+  await assert.rejects(wp.update_menu_item(2, { parent: 4 }), /another menu/);
+  await assert.rejects(wp.update_menu_item(1, { menus: 8, parent: 0 }), /child menu items/);
+  assert.equal(calls.length, 7);
+  assert.ok(calls.every((c) => c.method === "GET"));
+});
+
+test("按编号排序菜单项时冻结筛选条件，拒绝未按菜单筛选的响应", async () => {
+  const { wp, calls } = fixture([{ id: 4, menus: 7 }], [{ id: 5, menus: 8 }]);
+  const include = [4, 5];
+  const items = wp.iterate_menu_items({ include, orderby: "include", menus: 7, order: "desc" });
+  include.push(6);
+  assert.equal((await items.next()).value.id, 4);
+  assert.deepEqual(calls[0].query.getAll("include[]"), ["4", "5"]);
+  assert.equal(calls[0].query.get("order"), "desc");
+  await assert.rejects(wp.get_menu_items({ menus: 7 }), /assignment/);
+  await assert.rejects(wp.get_menu_items({ include: [3, 3] }), /duplicate/);
+  await assert.rejects(wp.get_menu_items({ orderby: "include" }), /requires/);
+  assert.equal(calls.length, 2);
+});
+
+test("媒体偏移按固定窗口遍历，禁止覆盖原图和混用上传参数", async () => {
+  const headers = { "X-WP-Total": "5", "X-WP-TotalPages": "3" };
+  const { wp, calls } = fixture(Response.json([], { headers }), Response.json([{ id: 6 }], { headers }), { id: 6 });
+  assert.deepEqual(await Array.fromAsync(wp.iterate_media({ offset: 1, per_page: 2 })), [{ id: 6 }]);
+  assert.deepEqual(
+    calls.map((c) => c.query.get("offset")),
+    ["1", "3"],
+  );
+  assert.ok(calls.every((c) => !c.query.has("page")));
+  await assert.rejects(wp.get_media_items({ offset: 0, page: 2 }), /page or offset/);
+  await assert.rejects(
+    wp.edit_media(6, "https://example.invalid/test.png", [{ type: "rotate", args: { angle: 90 } }]),
+    /new attachment/,
+  );
+  await assert.rejects(wp.update_media(6, { convert_format: false }), /Invalid media field/);
+  await assert.rejects(wp.upload_media(new Blob(["a"]), "a.png", { generate_sub_sizes: "false" }), /Invalid upload/);
+  assert.equal(calls.length, 3);
 });
