@@ -1,0 +1,54 @@
+{
+  "name": "@jellydai/wp-ts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.14"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./core": {
+      "types": "./dist/core/index.d.ts",
+      "import": "./dist/core/index.js"
+    },
+    "./includes": {
+      "types": "./dist/includes/index.d.ts",
+      "import": "./dist/includes/index.js"
+    }
+  },
+  "scripts": {
+    "lint": "eslint . --max-warnings=0",
+    "lint:fix": "npm run lint -- --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc",
+    "test:types": "tsc --noEmit --strict --module NodeNext --target ES2022 --types node tests/public-api.mts",
+    "test": "npm run build && npm run test:types && node --test tests/*.test.mjs",
+    "check": "npm run format:check && npm run lint && npm run typecheck",
+    "verify": "npm run check && npm test",
+    "release:prepare": "npm run verify && node scripts/release.mjs"
+  },
+  "dependencies": {
+    "proper-lockfile": "^4.1.2"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.20.8",
+    "@types/proper-lockfile": "^4.1.4",
+    "eslint": "^10.17.0",
+    "globals": "^16.5.0",
+    "prettier": "^3.10.3",
+    "typescript": "5.9",
+    "typescript-eslint": "^8.76.0"
+  },
+  "files": [
+    "dist",
+    "docs",
+    "CHANGELOG.md"
+  ]
+}

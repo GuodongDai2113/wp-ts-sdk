@@ -1,0 +1,31 @@
+import type { WordPress, SiteSettings, PluginStatus, MenuItem, MediaItem, WP_Post } from "@jellydai/wp-ts";
+
+/** 模拟外部 TypeScript 项目的调用方式，只编译声明，不执行任何站点操作。 */
+export async function verifyPublicApi(wp: WordPress, status: PluginStatus) {
+  const settings: SiteSettings = { show_on_front: "page", page_on_front: 8 };
+  await wp.update_site_settings(settings);
+  const pages: WP_Post[] = (await wp.get_pages({ post_parent: 0, orderby: "menu_order" })).items;
+  const entry: MenuItem = await wp.create_menu_item({ menus: 1, type: "post_type", object: "page", object_id: 8 });
+  const file: MediaItem = await wp.edit_media(4, "https://example.invalid/file.jpg", [
+    { type: "rotate", args: { angle: 90 } },
+  ]);
+  const plugins = await wp.get_plugins({ status });
+  const themes = await wp.get_themes("active");
+  const definitions = await wp.get_remote_taxonomies("post");
+  const posts = await wp.get_posts({
+    tax_query: {
+      relation: "OR",
+      clauses: [
+        { taxonomy: "category", operator: "AND", terms: [1, 2] },
+        { taxonomy: "post_tag", operator: "NOT IN", terms: [3] },
+      ],
+    },
+  });
+  // @ts-expect-error 永久删除必须传入明确确认。
+  await wp.delete_plugin("example/main");
+  // @ts-expect-error 页面不允许设置文章置顶。
+  await wp.update_page(1, { sticky: true });
+  // @ts-expect-error 主题不支持网络启用状态。
+  await wp.get_themes("network-active");
+  return { pages, entry, file, plugins, themes, definitions, posts };
+}
