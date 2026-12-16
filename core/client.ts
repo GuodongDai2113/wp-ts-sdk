@@ -1,5 +1,5 @@
 import type { RestRequester, BatchRequester } from "./contracts/client.js";
-import type { WordPressClientInput, WordPressClientContext } from "./accounts/registry.js";
+import type { AccountManagerOptions } from "./accounts/index.js";
 import {
   DEFAULT_REQUEST_TIMEOUT_MS,
   DEFAULT_RETRY_ATTEMPTS,
@@ -41,6 +41,13 @@ export interface WordPressClientOptions {
   fetchImplementation?: FetchImplementation;
 }
 
+/** 使用已保存账号创建客户端时可覆盖的连接选项。 */
+export interface SavedClientOptions
+  extends AccountManagerOptions, Pick<WordPressClientOptions, "communication" | "fetchImplementation"> {
+  /** 临时覆盖站点路径，必须与保存的地址同源。 */
+  siteUrl?: string;
+}
+
 /** 面向业务服务的统一 WordPress 通信客户端。 */
 export class WordPressClient implements RestRequester, BatchRequester {
   /** 客户名称；匿名或临时客户为 undefined。 */
@@ -48,10 +55,25 @@ export class WordPressClient implements RestRequester, BatchRequester {
   /** 当前客户实际请求的规范化站点根地址。 */
   readonly siteUrl: string;
 
-  /** 从本地 JSON 账号文件加载客户实体，直接提供请求和批量请求能力。 */
-  static async fromSaved(input: WordPressClientInput, context: WordPressClientContext = {}): Promise<WordPressClient> {
-    const { resolveWordPressClient } = await import("./accounts/registry.js");
-    return resolveWordPressClient(input, context);
+  /** 按名称加载本地账号，仅允许在同源站点内临时切换路径。 */
+  static async fromSaved(name: string, options: SavedClientOptions = {}): Promise<WordPressClient> {
+    const { directory, siteUrl, communication, fetchImplementation } = options;
+    const { AccountStore } = await import("./accounts/store.js");
+    const account = await new AccountStore({ directory }).getCredentials(name);
+    if (!account) throw new Error("Account not found.");
+    const baseUrl = normalizeBaseUrl(siteUrl === undefined ? account.siteUrl : siteUrl);
+    if (new URL(baseUrl).origin !== new URL(account.siteUrl).origin) {
+      throw new Error("Site URL override must have the same origin as the saved site URL.");
+    }
+    return new WordPressClient({
+      /** 使用已保存的规范化账号名称。 */
+      name: account.name,
+      baseUrl,
+      /** 认证信息仅供客户端内部构建请求头。 */
+      authentication: { username: account.username, applicationPassword: account.appPassword },
+      communication,
+      fetchImplementation,
+    });
   }
 
   /** 对外序列化仅返回客户身份摘要，不包含认证信息。 */

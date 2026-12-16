@@ -91,9 +91,9 @@ await wp.wp_update_post({ ID: 7, featured_media: attachment.id });
 
 通过 `get_media(id)`、`get_media_items({ media_type: "image", page: 1 })` 和 `update_media(id, { caption: "说明" })` 管理附件。上传时的 `post` 表示所属文章，设置特色图片是单独操作。`get_post(id, "attachment")` 可获得文章模型。按 [WordPress 媒体接口](https://developer.wordpress.org/rest-api/reference/media/)，`delete_media(id)` 默认请求回收，站点不支持时会返回错误。只有 `delete_media(id, true)` 请求永久删除。
 
-## 前端账号管理
+## 本地账号配置
 
-在经过鉴权的 Node.js 后端或桌面主进程中创建管理器。前端通过宿主提供的受控 HTTP 或 IPC 接口调用下列操作。账号目录由宿主固定。此处的账号是本地站点连接配置，不会创建远程 WordPress 用户。
+`createAccountManager()` 管理本机的站点连接配置。增删改查均不访问远程站点，也不会修改 WordPress 用户。默认目录沿用系统用户配置目录下的 `wp-api`。需要隔离配置时，将相同的 `{ directory }` 传给管理器和 `WordPressClient.fromSaved()`。
 
 ```ts
 import { createAccountManager, WordPressClient } from "@jellydai/wp-ts";
@@ -110,11 +110,15 @@ const saved = await accounts.create({
   appPassword: process.env.WP_APP_PASSWORD ?? "",
 });
 const detail = await accounts.get(saved.name);
-const matches = await accounts.query({ search: "editor", page: 1, per_page: 20 });
-const connection = await WordPressClient.fromSaved({ client: saved.name });
+const all = await accounts.list();
+const connection = await WordPressClient.fromSaved(saved.name);
 ```
 
-管理器另提供 `list()`、`update(name, patch)`、`remove(name)`。查询匹配名称、登录名和站点地址，返回 `items` 与 `pagination`。`get` 未找到时返回 `null`。账号摘要只有 `name`、`siteUrl`、`username`、`passwordSet`。仅改连接名称可以省略密码，更改站点地址或登录名需重新提供密码。底层 `ConfigStore.getClient()` 会解密密码，仅供可信服务端使用，不应向前端暴露。
+`create()` 拒绝重名，`get()` 未找到时返回 `null`，`list()` 按名称升序返回。摘要只含 `name`、`siteUrl`、`username`。搜索和分页由调用方处理。
+
+使用 `update(name, patch)` 局部更新，改名可省略密码，切换站点或用户名需要提供新应用密码。`remove(name)` 只删除本地配置。已有账号的密钥丢失时仍可查看摘要，恢复原始 `accounts.key` 后才能写入或建立连接。
+
+`WordPressClient.fromSaved(name, options)` 支持用 `siteUrl` 临时覆盖同源路径，并可传入 `communication` 和 `fetchImplementation`。跨源地址会被拒绝。
 
 ## WordPress 7.2 核心资源
 

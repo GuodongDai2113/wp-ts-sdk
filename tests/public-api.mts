@@ -29,3 +29,29 @@ export async function verifyPublicApi(wp: WordPress, status: PluginStatus) {
   await wp.get_themes("network-active");
   return { pages, entry, file, plugins, themes, definitions, posts };
 }
+
+import {
+  createAccountManager,
+  WordPressClient,
+  type Account,
+  type AccountManager,
+  type AccountManagerOptions,
+  type CreateAccountInput,
+  type UpdateAccountInput,
+} from "@jellydai/wp-ts";
+
+/** 编译验证账号管理接口与客户端共享目录，且摘要不暴露应用密码。 */
+export async function verifyAccounts(
+  options: AccountManagerOptions,
+  input: CreateAccountInput,
+  patch: UpdateAccountInput,
+) {
+  const manager: AccountManager = createAccountManager(options);
+  const saved: Account = await manager.create(input);
+  // @ts-expect-error 账号摘要不能读取应用密码。
+  void saved.appPassword;
+  // @ts-expect-error 管理器不提供前端分页查询。
+  manager.query();
+  const updated = await manager.update(saved.name, patch);
+  return WordPressClient.fromSaved(updated.name, options);
+}

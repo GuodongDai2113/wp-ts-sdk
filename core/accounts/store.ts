@@ -1,44 +1,22 @@
 import { normalizeBaseUrl } from "../rest/url.js";
 import { mkdir, readFile, writeFile, rename, unlink } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { randomBytes, randomUUID, createCipheriv, createDecipheriv } from "node:crypto";
-import { resolveAccountDirectory } from "./paths.js";
+import { randomUUID } from "node:crypto";
+import { homedir } from "node:os";
 import lockfile from "proper-lockfile";
+import { encrypt, decrypt, readKey, type EncryptedPassword } from "./crypto.js";
+import type { Account, AccountManagerOptions, CreateAccountInput, UpdateAccountInput } from "./types.js";
 
-/** 保存在内存中的完整 WordPress 连接凭据。 */
-export interface StoredClient {
-  /** client 名称。 */
-  name: string;
-  /** WordPress 站点地址。 */
-  siteUrl: string;
-  /** WordPress 用户名。 */
-  username: string;
-  /** WordPress 应用密码。 */
-  appPassword: string;
+/** 返回本机账号存储目录，不读取旧配置或环境文件。 */
+function resolveAccountDirectory(): string {
+  return process.platform === "win32"
+    ? join(process.env.APPDATA || homedir(), "wp-api")
+    : join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "wp-api");
 }
 
-/** 对 Agent 展示时不包含用户名和密码的连接摘要。 */
-export interface PublicClient {
-  /** client 名称。 */
-  name: string;
-  /** WordPress 站点地址。 */
-  siteUrl: string;
-}
-
-/** ConfigStore 构造参数。 */
-export interface ConfigStoreOptions {
-  /** 指定账号文件目录，默认使用系统用户配置目录。 */
-  directory?: string;
-}
-
-/** 已加密的密码字段，所有字节均按小写十六进制存储。 */
-interface EncryptedPassword {
-  /** 每次加密独立生成的 96 位随机数。 */
-  nonce: string;
-  /** 用于验证密文完整性的 128 位认证标签。 */
-  tag: string;
-  /** 非空密码密文。 */
-  ciphertext: string;
+/** 仅选取可公开的账号字段，避免返回存储记录中的凭据。 */
+function summarize({ name, siteUrl, username }: Account): Account {
+  return { name, siteUrl, username };
 }
 
 /** 本地账号文件只接受第一版加密格式。 */
@@ -47,9 +25,7 @@ interface AccountDocument {
   version: 1;
   /** 保留连接信息和密文，禁止存储明文密码。 */
   accounts: Array<
-    PublicClient & {
-      /** WordPress 登录名。 */
-      username: string;
+    Account & {
       /** 已绑定账号名称的密码密文。 */
       app_password: EncryptedPassword;
     }
@@ -96,7 +72,7 @@ function isAccountDocument(value: unknown): value is AccountDocument {
 }
 
 /** 校验并规范化输入快照，在加密前确定名称，确保认证数据和保存名称一致。 */
-function normalizeStoredClient(client: StoredClient): StoredClient {
+function normalizeAccount(client: CreateAccountInput): CreateAccountInput {
   if (
     !client ||
     typeof client.name !== "string" ||
@@ -128,40 +104,13 @@ function hasCode(error: unknown, code: string): boolean {
   return error instanceof Error && "code" in error && error.code === code;
 }
 
-/** 使用 AES-256-GCM 加密，并将账号名称及字段绑定到认证数据。 */
-function encrypt(value: string, key: Buffer, identity: string): EncryptedPassword {
-  if (!value.trim()) throw new Error("Enter an application password.");
-  const nonce = randomBytes(12);
-  const cipher = createCipheriv("aes-256-gcm", key, nonce);
-  cipher.setAAD(Buffer.from(identity));
-  return {
-    nonce: nonce.toString("hex"),
-    ciphertext: Buffer.concat([cipher.update(value, "utf8"), cipher.final()]).toString("hex"),
-    tag: cipher.getAuthTag().toString("hex"),
-  };
-}
-
-/** 验证密文完整性并解密；错误信息不包含密钥或密码。 */
-function decrypt(value: EncryptedPassword, key: Buffer, identity: string): string {
-  try {
-    const cipher = createDecipheriv("aes-256-gcm", key, Buffer.from(value.nonce, "hex"));
-    cipher.setAAD(Buffer.from(identity));
-    cipher.setAuthTag(Buffer.from(value.tag, "hex"));
-    return Buffer.concat([cipher.update(Buffer.from(value.ciphertext, "hex")), cipher.final()]).toString("utf8");
-  } catch {
-    throw new Error(
-      "Could not decrypt the application password. Check that the key matches the account file and that the file is intact.",
-    );
-  }
-}
-
 /** 以独立 JSON 文件存储账号；仅在内部取用账号时解密密码。 */
-export class ConfigStore {
+export class AccountStore {
   /** 账号与密钥文件所在目录。 */
   private readonly directory: string;
 
   /** 创建文件存储器，不读取或迁移任何旧配置。 */
-  constructor({ directory = resolveAccountDirectory() }: ConfigStoreOptions = {}) {
+  constructor({ directory = resolveAccountDirectory() }: AccountManagerOptions = {}) {
     this.directory = resolve(directory);
   }
 
@@ -180,7 +129,8 @@ export class ConfigStore {
       onCompromised: (error) => lease.abort(error),
     });
     try {
-      const { document, key } = await this.read();
+      const document = await this.readDocument();
+      const key = document.accounts.length ? await readKey(this.directory, false) : null;
       const result = await change(document, key);
       if (!isAccountDocument(document)) throw new Error("Invalid account details.");
       await this.write(document, lease.signal);
@@ -203,7 +153,7 @@ export class ConfigStore {
   }
 
   /** 只读加载账号，避免首次列表请求创建密钥或用空文档覆盖并发保存的账号。 */
-  private async read(): Promise<{ document: AccountDocument; key: Buffer | null }> {
+  private async readDocument(): Promise<AccountDocument> {
     let document: AccountDocument;
     try {
       const parsed: unknown = JSON.parse(await readFile(join(this.directory, "accounts.json"), "utf8"));
@@ -216,66 +166,42 @@ export class ConfigStore {
         throw new Error("Invalid account file format. The existing file was left unchanged.");
       document = { version: 1, accounts: [] };
     }
-    const key = document.accounts.length ? await this.readKey(false) : null;
-    return { document, key };
+    return document;
   }
 
-  /** 仅在保存首个账号时允许创建缺失的密钥，已有密钥必须复用并验证长度。 */
-  private async readKey(allowCreate: boolean): Promise<Buffer> {
-    let key: Buffer;
-    try {
-      key = await readFile(join(this.directory, "accounts.key"));
-    } catch (error) {
-      if (!hasCode(error, "ENOENT")) throw new Error("Could not read the account encryption key.");
-      if (!allowCreate)
-        throw new Error(
-          "The account encryption key is missing. Restore the original accounts.key file to access saved accounts.",
-        );
-      key = randomBytes(32);
-      await writeFile(join(this.directory, "accounts.key"), key, { flag: "wx", mode: 0o600 });
-    }
-    if (key.length !== 32) throw new Error("Invalid encryption key format. The original key was left unchanged.");
-    return key;
+  /** 直接按名称查找账号摘要，不加载密钥或排序其他记录。 */
+  async get(name: string): Promise<Account | null> {
+    name = normalizeAccountName(name);
+    const entry = (await this.readDocument()).accounts.find((row) => row.name === name);
+    return entry ? summarize(entry) : null;
   }
 
-  /** 返回名称与地址，不解密密码。 */
-  async listClients(): Promise<PublicClient[]> {
-    return (await this.read()).document.accounts
-      .map(({ name, siteUrl }) => ({ name, siteUrl }))
-      .sort((a, b) => a.name.localeCompare(b.name));
+  /** 按名称返回全部账号摘要，不加载密钥。 */
+  async list(): Promise<Account[]> {
+    return (await this.readDocument()).accounts.map(summarize).sort((a, b) => a.name.localeCompare(b.name));
   }
 
-  /** 为前端返回账号及密码设置状态，不返回密文或明文密码。 */
-  async listClientsForConfiguration(): Promise<ConfigurationClient[]> {
-    return (await this.read()).document.accounts
-      .map(({ name, siteUrl, username }) => ({ name, siteUrl, username, passwordSet: true }))
-      .sort((a, b) => a.name.localeCompare(b.name));
-  }
-
-  /** 新增账号或编辑指定原名称；重名和不存在的编辑目标均报错。 */
-  async saveClient(client: StoredClient, originalName?: string): Promise<PublicClient> {
-    client = normalizeStoredClient(client);
-    if (originalName !== undefined) originalName = normalizeAccountName(originalName);
+  /** 在写锁内检查名称唯一性，并在首次创建时初始化密钥。 */
+  async create(input: CreateAccountInput): Promise<Account> {
+    const account = normalizeAccount(input);
     return this.mutate(async (document, key) => {
-      const index =
-        originalName === undefined ? -1 : document.accounts.findIndex((entry) => entry.name === originalName);
-      if (originalName !== undefined && index < 0) throw new Error("Client not found.");
-      if (document.accounts.some((entry, position) => entry.name === client.name && position !== index))
-        throw new Error("Client already exists.");
-      const entry = {
-        name: client.name,
-        siteUrl: client.siteUrl,
-        username: client.username,
-        app_password: encrypt(client.appPassword, key ?? (await this.readKey(true)), `${client.name}:app_password`),
-      };
-      if (index < 0) document.accounts.push(entry);
-      else document.accounts[index] = entry;
-      return { name: client.name, siteUrl: client.siteUrl };
+      if (document.accounts.some((entry) => entry.name === account.name)) throw new Error("Account already exists.");
+      const summary = summarize(account);
+      document.accounts.push({
+        ...summary,
+        /** 使用账号名称绑定密码密文，兼容第一版文件。 */
+        app_password: encrypt(
+          account.appPassword,
+          key ?? (await readKey(this.directory, true)),
+          account.name + ":app_password",
+        ),
+      });
+      return summary;
     });
   }
 
   /** 在写锁内合并局部修改，改名时重新绑定密文，跨站点或登录名变更必须重新提供密码。 */
-  async updateClient(name: string, patch: Partial<StoredClient>): Promise<ConfigurationClient> {
+  async update(name: string, patch: UpdateAccountInput): Promise<Account> {
     name = normalizeAccountName(name);
     if (!patch || typeof patch !== "object" || Array.isArray(patch)) throw new TypeError("Invalid account patch.");
     const changes = { ...patch };
@@ -286,8 +212,8 @@ export class ConfigStore {
       throw new TypeError("Invalid account patch.");
     return this.mutate((document, key) => {
       const entry = document.accounts.find((account) => account.name === name);
-      if (!entry || !key) throw new Error("Client not found.");
-      const next = normalizeStoredClient({
+      if (!entry || !key) throw new Error("Account not found.");
+      const next = normalizeAccount({
         /** 保留未修改的连接属性。 */
         name: entry.name,
         /** 原始站点地址。 */
@@ -301,22 +227,23 @@ export class ConfigStore {
       if (changes.appPassword === undefined && (entry.siteUrl !== next.siteUrl || entry.username !== next.username))
         throw new Error("Changing site or username requires a new application password.");
       if (document.accounts.some((other) => other !== entry && other.name === next.name))
-        throw new Error("Client already exists.");
+        throw new Error("Account already exists.");
       const { name: nextName, username, siteUrl, appPassword } = next;
       entry.name = nextName;
       entry.username = username;
       entry.siteUrl = siteUrl;
       entry.app_password = encrypt(appPassword, key, nextName + ":app_password");
-      return { name: nextName, username, siteUrl, passwordSet: true };
+      return summarize(entry);
     });
   }
 
   /** 内部取用账号时解密，不缓存明文密码。 */
-  async getClient(name: string): Promise<StoredClient | null> {
+  async getCredentials(name: string): Promise<CreateAccountInput | null> {
     name = normalizeAccountName(name);
-    const { document, key } = await this.read();
+    const document = await this.readDocument();
     const entry = document.accounts.find((entry) => entry.name === name);
-    if (!entry || !key) return null;
+    if (!entry) return null;
+    const key = await readKey(this.directory, false);
     return {
       name: entry.name,
       siteUrl: entry.siteUrl,
@@ -326,20 +253,12 @@ export class ConfigStore {
   }
 
   /** 删除指定账号，保留其他记录的密文。 */
-  async removeClient(name: string): Promise<void> {
+  async remove(name: string): Promise<void> {
     name = normalizeAccountName(name);
     return this.mutate((document) => {
       const index = document.accounts.findIndex((entry) => entry.name === name);
-      if (index < 0) throw new Error("Client not found.");
+      if (index < 0) throw new Error("Account not found.");
       document.accounts.splice(index, 1);
     });
   }
-}
-
-/** 受令牌保护的本地配置界面可以读取的连接资料。 */
-export interface ConfigurationClient extends PublicClient {
-  /** WordPress 登录用户名。 */
-  username: string;
-  /** 是否已设置 WordPress 应用密码。 */
-  passwordSet: boolean;
 }
