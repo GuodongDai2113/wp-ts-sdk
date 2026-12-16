@@ -1,8 +1,8 @@
-import { taxonomyFields } from "./taxonomy.js";
-import { assertOptionalNonNegativeId, assertDateTime, assertPositiveId } from "../validation.js";
-import { compactObject, isJsonObject } from "../objects.js";
-import type { ResourceConfig } from "./definitions.js";
-import { type PostResourceBodyInput, type TaxonomyResourceBodyInput, type ResourceBodyInput } from "./types.js";
+import { taxonomyFields } from "../taxonomy.js";
+import { assertOptionalNonNegativeId, assertDateTime, assertPositiveId } from "../../shared/validation.js";
+import { compactObject, isJsonObject } from "../../shared/objects.js";
+import type { ResourceConfig } from "../definitions.js";
+import { type PostResourceBodyInput, type TaxonomyResourceBodyInput, type ResourceBodyInput } from "../types.js";
 
 /** 校验 taxonomy ID 数组仅包含正安全整数，并允许空数组清空关联。 */
 export function assertTaxonomyIds(ids: number[] | undefined, label: string): void {

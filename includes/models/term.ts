@@ -1,4 +1,4 @@
-import { hydrateRemote } from "./objects.js";
+import { hydrateRemote } from "../shared/objects.js";
 
 /** 对应 WordPress 7.2 的 class-wp-term.php，保存核心对象的原生字段。 */
 export class WP_Term {

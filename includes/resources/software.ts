@@ -1,5 +1,5 @@
-import type { RestRequester } from "../core/index.js";
-import { endpoints, slug, contextQuery, type ReadContext } from "./rest/endpoints.js";
+import type { RestRequester } from "../../core/index.js";
+import { endpoints, slug, contextQuery, type ReadContext } from "../rest/endpoints.js";
 
 /** 主题的启用状态。 */
 export type ThemeStatus = "active" | "inactive";

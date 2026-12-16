@@ -1,16 +1,16 @@
-import { createMenuApi } from "./menu.js";
-import { createSiteApi } from "./site.js";
-import { createSoftwareApi } from "./software.js";
-import { createMediaApi } from "./media.js";
-import { createMetaApi } from "./meta.js";
-import { iterateCollection } from "./iterate.js";
-import { isJsonObject } from "./objects.js";
+import { createMenuApi } from "./resources/menu.js";
+import { createSiteApi } from "./resources/site.js";
+import { createSoftwareApi } from "./resources/software.js";
+import { createMediaApi } from "./resources/media.js";
+import { createMetaApi } from "./resources/meta.js";
+import { iterateCollection } from "./rest/iterate.js";
+import { isJsonObject } from "./shared/objects.js";
 import type { RestRequester } from "../core/index.js";
-import { createWordPressRegistry, type WordPressRegistry } from "./registry.js";
+import { createWordPressRegistry, type WordPressRegistry } from "./registry/index.js";
 import { createWordPressRest } from "./rest/index.js";
-import { executeResourcePage } from "./rest/query.js";
+import { executeResourcePage } from "./rest/read/query.js";
 import { postFromRest, termFromRest } from "./rest/entities.js";
-import { postQueryInput, termQueryInput, type PostQueryArgs, type TermQueryArgs } from "./rest/query-adapter.js";
+import { postQueryInput, termQueryInput, type PostQueryArgs, type TermQueryArgs } from "./rest/read/query-adapter.js";
 import {
   normalizePostWrite,
   normalizeTermWrite,
@@ -18,7 +18,7 @@ import {
   type PostUpdateFields,
   type TermWriteFields,
   type TermUpdateFields,
-} from "./rest/write-fields.js";
+} from "./rest/write/write-fields.js";
 
 /** 绑定一个站点的原生注册表。 */
 export function createWordPress(client: RestRequester, registry: WordPressRegistry = createWordPressRegistry()) {

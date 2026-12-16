@@ -1,6 +1,6 @@
-import type { RestRequester } from "../core/index.js";
-import { endpoints, contextQuery, slug, type ReadContext } from "./rest/endpoints.js";
-import { isJsonObject } from "./objects.js";
+import type { RestRequester } from "../../core/index.js";
+import { endpoints, contextQuery, slug, type ReadContext } from "../rest/endpoints.js";
+import { isJsonObject } from "../shared/objects.js";
 
 /** 站点公开的文章类型或分类法定义，仅表示远程能力。 */
 export interface RemoteType extends Record<string, unknown> {

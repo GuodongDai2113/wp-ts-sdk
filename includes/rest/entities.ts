@@ -1,7 +1,7 @@
-import { WP_Post } from "../post.js";
-import { WP_Term } from "../term.js";
-import { assertPositiveId } from "../validation.js";
-import { isJsonObject } from "../objects.js";
+import { WP_Post } from "../models/post.js";
+import { WP_Term } from "../models/term.js";
+import { assertPositiveId } from "../shared/validation.js";
+import { isJsonObject } from "../shared/objects.js";
 
 /** 读取可选字符串，保留空字符串和原始 HTML。 */
 function text(value: unknown): string | undefined {

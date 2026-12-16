@@ -1,4 +1,4 @@
-import type { WordPressRegistry } from "../registry.js";
+import type { WordPressRegistry } from "../registry/index.js";
 import { deriveRoutes } from "./routes.js";
 import { validateResourceFields } from "./taxonomy.js";
 

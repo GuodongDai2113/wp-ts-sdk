@@ -1,12 +1,12 @@
-import { taxonomyFields } from "./taxonomy.js";
-import type { QueryValue } from "../../core/index.js";
-import type { WordPressRegistry } from "../registry.js";
-import { WP_Query, type WP_Query_Args } from "../post-query.js";
-import { WP_Term_Query, type WP_Term_Query_Args } from "../term-query.js";
-import { WP_Tax_Query } from "../tax-query.js";
+import { taxonomyFields } from "../taxonomy.js";
+import type { QueryValue } from "../../../core/index.js";
+import type { WordPressRegistry } from "../../registry/index.js";
+import { WP_Query, type WP_Query_Args } from "../../models/post-query.js";
+import { WP_Term_Query, type WP_Term_Query_Args } from "../../models/term-query.js";
+import { WP_Tax_Query } from "../../models/tax-query.js";
 import { prepareResourcePage } from "./query.js";
-import { POST_ORDER_FIELDS, TERM_ORDER_FIELDS } from "./types.js";
-import { getResourceTargetConfig } from "./definitions.js";
+import { POST_ORDER_FIELDS, TERM_ORDER_FIELDS } from "../types.js";
+import { getResourceTargetConfig } from "../definitions.js";
 /** 仅开放可由当前通用文章端点准确表达的原生参数。 */
 const postKeys = [
   "post_type",

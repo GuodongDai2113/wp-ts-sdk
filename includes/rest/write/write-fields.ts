@@ -1,5 +1,5 @@
-import type { PostResourceBodyInput, TaxonomyResourceBodyInput } from "./types.js";
-import { isJsonObject } from "../objects.js";
+import type { PostResourceBodyInput, TaxonomyResourceBodyInput } from "../types.js";
+import { isJsonObject } from "../../shared/objects.js";
 
 /** 文章写入字段和端点选择参数。 */
 export interface PostWriteFields extends PostResourceBodyInput {

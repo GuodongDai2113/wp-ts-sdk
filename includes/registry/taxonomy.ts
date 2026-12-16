@@ -1,6 +1,6 @@
 import { WP_Object_Type, type WP_Object_Type_Args } from "./object-type.js";
-import type { WP_Term } from "./term.js";
-import type { WP_Term_Query_Args } from "./term-query.js";
+import type { WP_Term } from "../models/term.js";
+import type { WP_Term_Query_Args } from "../models/term-query.js";
 /** 注册默认分类项所用的三个核心字段。 */
 type DefaultTerm = Pick<WP_Term, "name" | "slug" | "description">;
 /** 分类法专属注册参数，保留核心允许的简写形式。 */

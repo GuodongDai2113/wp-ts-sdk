@@ -1,6 +1,6 @@
-import type { WordPressRegistry } from "../registry.js";
-import { WP_Post_Type } from "../post-type.js";
-import type { WP_Object_Type } from "../object-type.js";
+import type { WordPressRegistry } from "../registry/index.js";
+import { WP_Post_Type } from "../registry/post-type.js";
+import type { WP_Object_Type } from "../registry/object-type.js";
 import type { ResourceConfig, ResourceType } from "./definitions.js";
 
 /** 通用资源请求固定发往 wp/v2，防止自定义命名空间意外落入同名核心路由。 */

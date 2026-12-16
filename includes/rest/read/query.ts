@@ -1,9 +1,9 @@
-import type { WordPressRegistry } from "../registry.js";
-import { toListResult, type ListResult } from "./response.js";
-import { getResourceTargetConfig } from "./definitions.js";
-import type { RestRequester } from "../../core/index.js";
-import { assertOptionalNonNegativeId, assertPositiveId } from "../validation.js";
-import { type ResourceGetInput, type ResourceListInput, type WordPressResourceEntity } from "./types.js";
+import type { WordPressRegistry } from "../../registry/index.js";
+import { toListResult, type ListResult } from "../response.js";
+import { getResourceTargetConfig } from "../definitions.js";
+import type { RestRequester } from "../../../core/index.js";
+import { assertOptionalNonNegativeId, assertPositiveId } from "../../shared/validation.js";
+import { type ResourceGetInput, type ResourceListInput, type WordPressResourceEntity } from "../types.js";
 import { collectionFields, validateCollection, buildResourceQuery } from "./filters.js";
 /** 按集合字段清单校验并生成 REST 参数。 */
 export function prepareResourcePage(input: ResourceListInput, registry: WordPressRegistry) {

@@ -1,14 +1,14 @@
-import { iterateCollection } from "../iterate.js";
+import { iterateCollection } from "./iterate.js";
 import type { RestRequester } from "../../core/index.js";
-import type { WordPressRegistry } from "../registry.js";
+import type { WordPressRegistry } from "../registry/index.js";
 import {
   createResourceResolver,
   getResourceTargetConfig,
   getRestResources,
   type ResourceTarget,
 } from "./definitions.js";
-import { getResource, readResourcePage } from "./query.js";
-import { createResource, updateResource, deleteResource } from "./mutation.js";
+import { getResource, readResourcePage } from "./read/query.js";
+import { createResource, updateResource, deleteResource } from "./write/mutation.js";
 import type {
   ResourceGetInput,
   ResourceListInput,

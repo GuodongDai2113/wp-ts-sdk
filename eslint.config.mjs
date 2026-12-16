@@ -31,7 +31,7 @@ export default defineConfig(
   },
   {
     /** 路径与文件名校验正则有意匹配控制字符。 */
-    files: ["core/rest/url.ts", "includes/media.ts", "includes/software.ts"],
+    files: ["core/rest/url.ts", "includes/resources/media.ts", "includes/resources/software.ts"],
     /** 允许显式列出被拒绝的控制字符范围。 */
     rules: { "no-control-regex": "off" },
   },

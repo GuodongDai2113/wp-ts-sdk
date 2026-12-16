@@ -1,13 +1,13 @@
-import type { RestRequester } from "../core/index.js";
+import type { RestRequester } from "../../core/index.js";
 import {
   assertOptionalNonNegativeId,
   assertPositiveId,
   assertUniquePositiveIds,
   assertDateTime,
-} from "./validation.js";
-import { compactObject, isJsonObject } from "./objects.js";
-import { checkedFields, endpoints } from "./rest/endpoints.js";
-import { iterateCollection } from "./iterate.js";
+} from "../shared/validation.js";
+import { compactObject, isJsonObject } from "../shared/objects.js";
+import { checkedFields, endpoints } from "../rest/endpoints.js";
+import { iterateCollection } from "../rest/iterate.js";
 
 /** 媒体响应保留站点追加字段和不同上下文中的原文、渲染值。 */
 export interface MediaItem extends Record<string, unknown> {

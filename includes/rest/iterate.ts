@@ -1,4 +1,4 @@
-import type { ListResult } from "./rest/response.js";
+import type { ListResult } from "./response.js";
 
 /** 按需加载集合，页码模式以首次返回的总页数为上限，偏移模式按实际条数推进。 */
 export async function* iterateCollection<T>(

@@ -1,6 +1,6 @@
 import type { QueryParameters, RestRequester } from "../../core/index.js";
-import { isJsonObject, compactObject } from "../objects.js";
-import { assertPerPage, assertPositiveId } from "../validation.js";
+import { isJsonObject, compactObject } from "../shared/objects.js";
+import { assertPerPage, assertPositiveId } from "../shared/validation.js";
 import { toListResult } from "./response.js";
 
 /** 通用读取上下文，编辑模式由站点校验权限。 */

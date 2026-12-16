@@ -7,7 +7,7 @@ import {
   type BatchResult,
   type WordPressBatchSubresponse,
 } from "../../core/index.js";
-import { isJsonObject } from "../objects.js";
+import { isJsonObject } from "../shared/objects.js";
 
 export { chunkWordPressBatchEntries, type BatchLimits };
 

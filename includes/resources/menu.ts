@@ -1,4 +1,4 @@
-import type { RestRequester } from "../core/index.js";
+import type { RestRequester } from "../../core/index.js";
 import {
   checkedFields,
   contextQuery,
@@ -6,9 +6,9 @@ import {
   slug,
   type CollectionArgs,
   type ReadContext,
-} from "./rest/endpoints.js";
-import { assertOptionalNonNegativeId, assertPositiveId } from "./validation.js";
-import { iterateCollection } from "./iterate.js";
+} from "../rest/endpoints.js";
+import { assertOptionalNonNegativeId, assertPositiveId } from "../shared/validation.js";
+import { iterateCollection } from "../rest/iterate.js";
 
 /** 经典菜单可修改的字段。 */
 export interface MenuFields {

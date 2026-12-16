@@ -1,14 +1,14 @@
-import type { WordPressRegistry } from "../registry.js";
+import type { WordPressRegistry } from "../../registry/index.js";
 import { validateHierarchy } from "./hierarchy.js";
-import { getResourceTargetConfig } from "./definitions.js";
-import { type RestRequester } from "../../core/index.js";
-import { assertPositiveId } from "../validation.js";
+import { getResourceTargetConfig } from "../definitions.js";
+import { type RestRequester } from "../../../core/index.js";
+import { assertPositiveId } from "../../shared/validation.js";
 import {
   type WordPressResourceEntity,
   type ResourceCreateInput,
   type ResourceUpdateInput,
   type ResourceDeleteInput,
-} from "./types.js";
+} from "../types.js";
 import { resolveDeleteForce, buildResourceBody } from "./validation.js";
 
 /** 创建单个资源。 */

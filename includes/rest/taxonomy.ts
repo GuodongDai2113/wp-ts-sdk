@@ -1,6 +1,6 @@
 import type { ResourceConfig } from "./definitions.js";
-import { assertUniquePositiveIds } from "../validation.js";
-import { isJsonObject } from "../objects.js";
+import { assertUniquePositiveIds } from "../shared/validation.js";
+import { isJsonObject } from "../shared/objects.js";
 
 /** 禁止分类关联覆盖原生字段、查询条件或内部对象属性。 */
 const reserved = new Set([

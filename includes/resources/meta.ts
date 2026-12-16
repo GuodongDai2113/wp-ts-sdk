@@ -1,5 +1,5 @@
-import type { WordPressRest, ResourceTarget } from "./rest/index.js";
-import { isJsonObject } from "./objects.js";
+import type { WordPressRest, ResourceTarget } from "../rest/index.js";
+import { isJsonObject } from "../shared/objects.js";
 
 /** 单个元数据键必须非空，保留键名原样。 */
 function checkedKey(key: string) {

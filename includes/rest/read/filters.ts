@@ -1,21 +1,21 @@
-import { taxonomyFields } from "./taxonomy.js";
-import { compactObject } from "../objects.js";
-import type { ResourceConfig } from "./definitions.js";
-import { type QueryParameters } from "../../core/index.js";
+import { taxonomyFields } from "../taxonomy.js";
+import { compactObject } from "../../shared/objects.js";
+import type { ResourceConfig } from "../definitions.js";
+import { type QueryParameters } from "../../../core/index.js";
 import {
   assertOptionalNonNegativeId,
   assertDateTime,
   assertPerPage,
   assertPositiveId,
   assertUniquePositiveIds,
-} from "../validation.js";
+} from "../../shared/validation.js";
 import {
   POST_ORDER_FIELDS,
   TERM_ORDER_FIELDS,
   type ResourceQueryInput,
   type ResourceCountInput,
   type ResourceListInput,
-} from "./types.js";
+} from "../types.js";
 
 /** 集合接受的筛选与分页字段，排除路由目标和响应字段选择。 */
 export const collectionFields: ReadonlySet<string> = new Set([
