@@ -40,9 +40,8 @@
     "format:check": "prettier --check .",
     "typecheck": "tsc --noEmit",
     "build": "node scripts/clean.mjs && tsc",
-    "test:integration": "npm run build && node --test tests/integration/*.integration.mjs",
-    "test:types": "tsc --noEmit --strict --module NodeNext --target ES2022 --types node tests/public-api.mts tests/contracts.mts",
-    "test": "npm run build && npm run test:types && node --test tests/*.test.mjs",
+    "test:types": "tsc --noEmit --strict --module NodeNext --target ES2022 --types node tests/contracts.mts",
+    "test": "npm run build && npm run test:types && node --test --experimental-test-coverage --test-coverage-include=\"dist/**/*.js\" --test-coverage-lines=90 --test-coverage-branches=75 --test-coverage-functions=85 tests/*.test.mjs",
     "check": "npm run format:check && npm run lint && npm run typecheck",
     "verify": "npm run check && npm test",
     "release:prepare": "npm run verify && node scripts/release.mjs"

@@ -147,16 +147,3 @@ You can also import `createController(client, definition)` directly to reuse an 
 Field mappings apply only to top-level keys. Undeclared extension fields and nested metadata keep their original names. The controller throws if a response contains both the original and mapped names for a field. TypeScript generics describe the expected return type. Use `decode` for runtime validation or to process known nested structures. Use server field names when uploading `FormData`.
 
 If a batch confirmation callback throws, the SDK marks the item as `unknown`, processes other responses already received and marks later unsent chunks as `notExecuted`. Check the server state before retrying a write.
-
-## Verify a source checkout
-
-Run these commands in the SDK repository.
-
-```sh
-npm ci
-npm run verify
-```
-
-`npm run build` clears `dist/` and generates JavaScript and TypeScript declarations. `npm test` builds the SDK, checks public types and runs offline tests with Node's test runner. These cover public exports, simulated REST requests and concurrent account operations using temporary directories and dummy credentials. `npm run verify` also checks formatting, lint rules and source types.
-
-The integration tests in `tests/integration/` require `jd.local` to resolve to a loopback address and exactly one local test account for `http://jd.local`. Run `npm run test:integration` to execute them. Write tests are skipped by default. Set `WP_TS_JD_WRITE=1` only on a disposable test site because those tests create, modify and permanently delete resources.
