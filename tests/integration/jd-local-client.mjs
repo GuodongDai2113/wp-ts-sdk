@@ -11,6 +11,6 @@ export async function localSite() {
   assert.ok(addresses.length && addresses.every(({ address }) => ["::1", "127.0.0.1"].includes(address)));
   const manager = createAccountManager();
   const accounts = (await manager.list()).filter((a) => a.siteUrl === baseUrl);
-  assert.equal(accounts.length, 1, "需要唯一的 http://jd.local 本机测试账号");
+  assert.equal(accounts.length, 1, "Expected exactly one local test account for http://jd.local");
   return manager.createClient(accounts[0].name, { communication });
 }

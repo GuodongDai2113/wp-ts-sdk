@@ -7,7 +7,7 @@ import { createAccountManager } from "@jellydai/wp-ts-sdk/accounts";
 import { WordPressClient } from "@jellydai/wp-ts-sdk/client";
 import { createWordPress } from "@jellydai/wp-ts-sdk/includes";
 
-test("账号客户端绑定后沿用原站点、认证与批处理能力", async (t) => {
+test("Bound account clients retain the original site, authentication and batch support", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "wp-ts-includes-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const accounts = createAccountManager({ directory });
@@ -33,7 +33,7 @@ test("账号客户端绑定后沿用原站点、认证与批处理能力", async
   assert.equal((await wp.getPost(8)).id, 8);
 });
 
-test("通过公开入口查询自定义文章，正确转换路由、分页和实体", async () => {
+test("Public custom post queries resolve routes, pagination and entities", async () => {
   const client = new WordPressClient({
     /** 虚拟站点使用子目录，以便检查请求路径拼接。 */
     baseUrl: "https://example.invalid/blog",
@@ -43,7 +43,7 @@ test("通过公开入口查询自定义文章，正确转换路由、分页和�
       assert.equal(request.pathname, "/blog/wp-json/wp/v2/product");
       assert.equal(request.searchParams.get("page"), "2");
       assert.equal(request.searchParams.get("per_page"), "5");
-      return Response.json([{ id: 8, title: { rendered: "产品" } }], {
+      return Response.json([{ id: 8, title: { rendered: "Product" } }], {
         headers: { "X-WP-Total": "6", "X-WP-TotalPages": "2" },
       });
     },
@@ -53,10 +53,10 @@ test("通过公开入口查询自定义文章，正确转换路由、分页和�
   const result = await wp.getPosts({ type: "product", page: 2, perPage: 5 });
   assert.deepEqual(result.pagination, { total: 6, totalPages: 2 });
   assert.equal(result.items[0].id, 8);
-  assert.equal(result.items[0].title, "产品");
+  assert.equal(result.items[0].title, "Product");
 });
 
-test("网络故障时允许重试读取，默认只提交一次写入", async () => {
+test("Network failures allow read retries and a single write attempt by default", async () => {
   const methods = [];
   const client = new WordPressClient({
     /** 虚拟站点的所有请求均由本地函数接管。 */
@@ -71,6 +71,6 @@ test("网络故障时允许重试读取，默认只提交一次写入", async ()
   });
   const wp = createWordPress(client);
   await assert.rejects(wp.getPost(1), /Unable to complete/);
-  await assert.rejects(wp.createPost({ title: "测试" }), /Unable to complete/);
+  await assert.rejects(wp.createPost({ title: "Test" }), /Unable to complete/);
   assert.deepEqual(methods, ["GET", "GET", "POST"]);
 });

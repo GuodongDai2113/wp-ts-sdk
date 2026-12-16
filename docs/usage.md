@@ -1,30 +1,26 @@
-# WordPress TypeScript SDK 使用指南
+# WordPress TypeScript SDK usage guide
 
-本项目提供 WordPress REST 客户端、多站点账号管理、文章与分类操作。采用 ESM，开发环境需要 Node.js 22.14 或更高版本和 npm。
+The SDK provides an ESM client for the WordPress REST API, local account management and methods for working with WordPress resources. Use Node.js 22.14 or later and npm.
 
-## 安装 1.0.0
+## Install the SDK
 
-在使用 SDK 的项目中执行 `npm install @jellydai/wp-ts-sdk@1.0.0`。从 GitHub Release 下载压缩包后也可执行 `npm install ./jellydai-wp-ts-sdk-1.0.0.tgz`。JavaScript 示例可使用 `.mjs` 文件或在项目中设置 `"type": "module"`。
+Run `npm install @jellydai/wp-ts-sdk@1.0.0` in your application. If you downloaded the archive from GitHub Releases, run `npm install ./jellydai-wp-ts-sdk-1.0.0.tgz` instead. For JavaScript examples, use an `.mjs` file or set `"type": "module"` in `package.json`.
 
-## 从源码验证
+## Connect to a site
 
-在 SDK 源码根目录执行以下命令。
+The root entry point exports the full SDK. You can also import the HTTP client from `@jellydai/wp-ts-sdk/client`, the account manager from `@jellydai/wp-ts-sdk/accounts` and the WordPress API from `@jellydai/wp-ts-sdk/includes`.
 
-```sh
-npm ci
-npm run verify
+For public requests, pass the site root directly to the client.
+
+```ts
+import { WordPressClient, createWordPress } from "@jellydai/wp-ts-sdk";
+
+const client = new WordPressClient({ baseUrl: "https://example.com" });
+const wp = createWordPress(client);
+const { items, pagination } = await wp.getPosts({ perPage: 10, page: 1 });
 ```
 
-单独执行 `npm run build` 可在 `dist/` 中生成 JavaScript 和 TypeScript 类型声明。
-`npm test` 会先清理并构建，再检查公开类型，使用 Node.js 自带的测试运行器验证公开入口、模拟 REST 请求及账号并发读写。测试使用临时目录和虚拟凭据，不连接真实站点。`npm run verify` 还会检查格式、Lint 和源码类型。
-
-本机集成测试位于 `tests/integration/`。运行 `npm run test:integration` 前，需要将 `jd.local` 解析到回环地址，并在本地账号管理器中为 `http://jd.local` 配置唯一的测试账号。默认跳过写入测试。仅在可清理的测试站点上设置环境变量 `WP_TS_JD_WRITE=1`，这些用例会创建、修改并永久删除测试资源。
-
-## 使用示例
-
-构建后，可使用统一入口，也可按需从 `@jellydai/wp-ts-sdk/client` 导入通信客户端、从 `@jellydai/wp-ts-sdk/accounts` 导入账号管理器、从 `@jellydai/wp-ts-sdk/includes` 导入业务接口。
-
-从本地账号创建连接时，使用根入口或 `/accounts` 提供的 `createAccountManager`。只有写入账号时才加载文件锁。
+For authenticated requests, use `createAccountManager()` from the root entry point or `/accounts`. The following example assumes you have saved an account named `my-site`. The account manager loads the file lock library on the first write.
 
 ```ts
 import { createAccountManager } from "@jellydai/wp-ts-sdk/accounts";
@@ -37,26 +33,17 @@ const site = wp.extend(({ client }) => client.toJSON());
 const posts = await wp.getPosts({ perPage: 10 });
 ```
 
-扩展接收传给 `createWordPress()` 的同一个客户端。使用账号创建的客户端时，TypeScript 会保留 `name`、`siteUrl` 和 `batch()` 等成员。只实现 `RestRequester` 的自定义请求器也可用于普通资源操作。
+Extensions receive the same client you passed to `createWordPress()`. TypeScript preserves members such as `name`, `siteUrl` and `batch()` on account clients. For standard resource operations, you can also supply a custom requester that implements `RestRequester`.
 
-每个客户端保存创建时的站点地址、名称和认证信息。修改或删除本地账号不会更新已有实例，也不会撤销服务端凭据。需要使用最新配置时，重新调用 `createClient()`。
+Each client keeps the site URL, name and credentials it received at creation. Editing or removing a local account leaves existing clients and server credentials intact. Call `createClient()` again to pick up changes.
 
-也可以直接传入连接配置，创建不依赖本地账号的客户端。
+## Work with resources
 
-```ts
-import { WordPressClient, createWordPress } from "@jellydai/wp-ts-sdk";
+Classes and types use PascalCase. Methods and properties use camelCase. Posts expose fields such as `id`, `type`, `title`, `author` and `status`. The author is a numeric ID. Timestamps retain the ISO 8601 strings returned by WordPress. For titles, excerpts and content, the SDK prefers raw text when available and falls back to rendered text.
 
-const client = new WordPressClient({
-  /** 替换为目标站点的根地址。 */
-  baseUrl: "https://example.com",
-});
-const wp = createWordPress(client);
-const { items, pagination } = await wp.getPosts({ perPage: 10, page: 1 });
-```
+### Register custom routes
 
-## 资源与字段命名
-
-SDK 的类和类型使用 PascalCase，方法及属性使用 camelCase。文章用 `id`、`type`、`title`、`author`、`status` 等字段，作者编号为数字。时间保留服务端返回的 ISO 8601 字符串。读取标题、摘要和正文时优先取编辑原文，缺少原文时取渲染结果。
+Registration updates the local routing table. The site must already expose the corresponding endpoints.
 
 ```ts
 const book = wp.registerPostType("book", { showInRest: true, restBase: "books" });
@@ -72,69 +59,78 @@ const page = await wp.getPosts({
 const terms = await wp.getTerms({ taxonomy: genre.slug, hideEmpty: false });
 ```
 
-文章或分类项使用自定义命名空间时，在注册选项中指定 `restNamespace`（默认 `wp/v2`）。不同命名空间允许使用相同的 `restBase`。文章的 `taxonomies` 按分类法标识保存返回的编号列表，未返回的字段不填充默认值。
+Set `restNamespace` during registration if the endpoint uses a namespace other than `wp/v2`. Different namespaces can share a `restBase`. The registry identifies resources by `slug`. A taxonomy's `types` list holds the associated post types. The `showInRest` and `builtIn` options control local routing.
 
-注册操作只改变本地路由映射，站点需要已提供相应端点。注册表以 `slug` 标识资源，分类法的 `types` 保存关联的文章类型。`showInRest` 和 `builtIn` 是本地路由配置。
+A post's `taxonomies` property maps taxonomy slugs to arrays of term IDs. Fields omitted by the server remain absent.
 
-`getPosts` 与 `getTerms` 返回单页数据和分页信息。`queryPosts` 与 `queryTerms` 还保留查询模型和规范化后的 `params`。逐条读取可使用 `iteratePosts` 或 `iterateTerms`，页码 `page` 与偏移量 `offset` 互斥。
+### Query and update records
+
+`getPosts` and `getTerms` return one page of items and pagination metadata. `queryPosts` and `queryTerms` also retain the query model and normalized `params`. Use `iteratePosts` or `iterateTerms` to read one item at a time. Choose either `page` or `offset` for pagination. Each query takes a single type slug and an integer `perPage` from 1 to 100.
+
+Use an authenticated client with the appropriate permissions for writes. Pass the record ID and the fields to update as separate arguments.
 
 ```ts
-const draft = await wp.createPost({ title: "初稿", status: "draft" });
-await wp.updatePost(draft.id, { title: "修订稿", featuredMedia: 7 });
+const draft = await wp.createPost({ title: "First draft", status: "draft" });
+await wp.updatePost(draft.id, { title: "Revised draft", featuredMedia: 7 });
+await wp.updateTerm(7, { taxonomy: "genre", name: "Literature" });
 ```
 
-更新操作统一按编号和字段分开传参，例如 `wp.updateTerm(7, { taxonomy: "genre", name: "文学" })`。每次查询只接受一个字符串类型标识，`perPage` 使用 1 到 100 的整数。
+The SDK translates `perPage`, `orderBy` and `featuredMedia` to `per_page`, `orderby` and `featured_media`. Use REST field names in direct `client.request` calls and batch requests. The generic `wp.rest` API returns raw response entities. Custom taxonomy slugs, metadata keys and plugin fields retain their original names.
 
-SDK 会将 `perPage`、`orderBy`、`featuredMedia` 分别转换为 `per_page`、`orderby`、`featured_media`。直接使用 `client.request` 或批处理时按 REST 协议填写字段。通用 `wp.rest` 返回原始响应实体，自定义分类法标识、元数据键和插件字段保持原样。
+## Configure plugin controllers
 
-## 为插件配置控制器
+The client handles the site URL, authentication, transport and retries. Controllers bind endpoints to that client and handle method restrictions, field mapping, pagination and response validation. Resources define routes, capabilities and operations.
 
-`client` 负责站点地址、认证、请求传输和重试。`controllers` 在同一客户端上绑定接口，处理方法限制、字段转换、分页和响应校验。`resources` 声明各端点的路由及功能，并提供面向业务的操作。
+For plugins that use the core post or term endpoints, use `registerPostType` and `registerTaxonomy`. Inspect `wp.rest.getConfig(target).capabilities` to check support for hierarchies, menu ordering, post formats, sticky posts, trash and offset pagination. The next operation resolves the configuration again after registry changes.
 
-如果插件使用核心文章或分类项接口，使用 `registerPostType` 和 `registerTaxonomy`。调用 `wp.rest.getConfig(target).capabilities` 可以查看当前资源的层级、菜单顺序、文章形式、置顶、回收和偏移分页能力。注册表调整后，下一次操作会重新解析配置。
-
-如果插件提供独立的 REST 命名空间，可通过 `wp.rest.controller()` 绑定。以下示例假设站点已提供 `demo/v1/books` 接口。
+For a plugin with its own REST namespace, bind a controller with `wp.rest.controller()`. This example assumes the site exposes `demo/v1/books`.
 
 ```ts
 interface Book {
-  /** 书籍编号。 */
   id: number;
-  /** 书籍显示名称。 */
   displayName: string;
 }
 
 const books = wp.rest.controller({
-  /** 插件命名空间。 */
   namespace: "demo/v1",
-  /** 相对命名空间的集合路径。 */
   route: "books",
-  /** 允许读取和提交，省略时默认只读。 */
   methods: ["GET", "POST"],
-  /** 请求体和响应共用的字段名映射。 */
   fields: { displayName: "display_name" },
-  /** 允许提交的 SDK 字段。 */
   writable: ["displayName"],
-  /** 查询参数名称映射。 */
   queryFields: { inStock: "in_stock" },
-  /** 排序字段值映射。 */
   orderFields: { displayName: "display_name" },
 });
 
 const first = await books.page<Book>({ perPage: 10, inStock: true, orderBy: "displayName" });
 const detail = await books.get<Book>("7");
-await books.post<Book>({ displayName: "新书名" }, "7");
+await books.post<Book>({ displayName: "New title" }, "7");
 ```
 
-也可直接导入 `createController(client, definition)` 复用已有请求客户端。控制器只在本地绑定端点，服务端仍负责注册路由和检查权限。
+The route is relative to the namespace. Controllers default to read-only access. Here, `methods` enables writes and `writable` limits them to `displayName`. The `fields` mapping applies to both request bodies and responses. Use `queryFields` for parameter names and `orderFields` for sort values.
 
-| 方法                                    | 适用的接口                           |
-| --------------------------------------- | ------------------------------------ |
-| `get`、`post`                           | 返回单个对象的集合、单条资源或子路径 |
-| `page`、`iterate`                       | 带有效总数和总页数的分页集合         |
-| `list`、`map`                           | 无分页的对象数组或按标识索引的字典   |
-| `delete(id, force)`                     | 支持回收与永久删除的数字编号资源     |
-| `remove(path, true, query, expectedId)` | 需要显式确认的永久删除接口           |
+You can also import `createController(client, definition)` directly to reuse an existing client. WordPress handles route registration and permission checks on the server.
 
-字段映射仅作用于顶层，未声明的扩展字段和嵌套元数据保留原名。响应同时包含映射前后的同名字段时会抛出异常。可通过 `decode` 校验业务数据或处理已知的嵌套结构。TypeScript 泛型只描述预期返回类型。上传 `FormData` 时表单本身使用服务端字段名。
+| Method                                  | Expected endpoint                                                    |
+| --------------------------------------- | -------------------------------------------------------------------- |
+| `get`, `post`                           | A collection, resource or subpath returning one object               |
+| `page`, `iterate`                       | A paginated collection with valid item and page totals               |
+| `list`, `map`                           | An unpaginated array of objects or a dictionary keyed by identifier  |
+| `delete(id, force)`                     | A resource with a numeric ID supporting trash and permanent deletion |
+| `remove(path, true, query, expectedId)` | A permanent deletion endpoint requiring explicit confirmation        |
 
-批处理确认函数抛出异常时，该项标记为 `unknown`，同一批次内其他已收到的响应仍会处理，后续未发送的分块标记为 `notExecuted`。再次写入前应先核查服务端结果。
+Field mappings apply only to top-level keys. Undeclared extension fields and nested metadata keep their original names. The controller throws if a response contains both the original and mapped names for a field. TypeScript generics describe the expected return type. Use `decode` for runtime validation or to process known nested structures. Use server field names when uploading `FormData`.
+
+If a batch confirmation callback throws, the SDK marks the item as `unknown`, processes other responses already received and marks later unsent chunks as `notExecuted`. Check the server state before retrying a write.
+
+## Verify a source checkout
+
+Run these commands in the SDK repository.
+
+```sh
+npm ci
+npm run verify
+```
+
+`npm run build` clears `dist/` and generates JavaScript and TypeScript declarations. `npm test` builds the SDK, checks public types and runs offline tests with Node's test runner. These cover public exports, simulated REST requests and concurrent account operations using temporary directories and dummy credentials. `npm run verify` also checks formatting, lint rules and source types.
+
+The integration tests in `tests/integration/` require `jd.local` to resolve to a loopback address and exactly one local test account for `http://jd.local`. Run `npm run test:integration` to execute them. Write tests are skipped by default. Set `WP_TS_JD_WRITE=1` only on a disposable test site because those tests create, modify and permanently delete resources.

@@ -12,7 +12,7 @@ import { createWordPress } from "@jellydai/wp-ts-sdk/includes";
 
 const client = new WordPressClient({ baseUrl, communication });
 
-test("REST 索引声明站点地址、应用密码和批处理协议", async () => {
+test("The REST index advertises the site URL, application passwords and batch protocol", async () => {
   const { status, data } = await client.request({ method: "GET", path: "" });
   assert.equal(status, 200);
   assert.equal(data.home, baseUrl);
@@ -22,7 +22,7 @@ test("REST 索引声明站点地址、应用密码和批处理协议", async () 
   assert.deepEqual(requests.items.properties.method.enum, ["POST", "PUT", "PATCH", "DELETE"]);
 });
 
-test("三种固定链接模式查询同一分类，兼容 PHP 数组查询参数", async () => {
+test("All three permalink modes find the same category with PHP array parameters", async () => {
   const path = "wp/v2/categories";
   const initial = await client.request({ method: "GET", path, query: { _fields: "id", per_page: 1 } });
   const id = initial.data[0]?.id;
@@ -35,7 +35,7 @@ test("三种固定链接模式查询同一分类，兼容 PHP 数组查询参数
   }
 });
 
-test("同一客户端在已登录和匿名访问之间切换，认证仅发送至本机站点", async () => {
+test("One client switches between authenticated and anonymous access and sends credentials only to the local site", async () => {
   const site = await localSite();
   const request = { method: "GET", path: "wp/v2/users/me", query: { _fields: "id" } };
   const first = await site.request(request);
@@ -47,7 +47,7 @@ test("同一客户端在已登录和匿名访问之间切换，认证仅发送�
   assert.deepEqual((await site.request(request)).data, first.data);
 });
 
-test("媒体列表按响应头解析分页，允许当前页因可见性过滤而为空", async () => {
+test("Media pagination uses response headers and allows empty pages after visibility filtering", async () => {
   const path = "wp/v2/media";
   const query = { per_page: 1, _fields: "id" };
   const result = await client.request({ method: "GET", path, query });
@@ -61,7 +61,7 @@ test("媒体列表按响应头解析分页，允许当前页因可见性过滤�
   assert.ok(options.data.methods.includes("GET"));
 });
 
-test("真实参数校验错误保留 WordPress 错误码和脱敏地址", async () => {
+test("Validation errors preserve the WordPress error code and sanitized URL", async () => {
   await assert.rejects(client.request({ method: "GET", path: "wp/v2/posts", query: { per_page: 0 } }), (error) => {
     assert.ok(error instanceof WordPressError);
     assert.equal(error.wordpressCode, "rest_invalid_param");
@@ -71,7 +71,7 @@ test("真实参数校验错误保留 WordPress 错误码和脱敏地址", async 
   });
 });
 
-test("匿名批处理仅访问无效文章 id 和不存在的路由，区分校验中止与逐项失败", async () => {
+test("Anonymous batches distinguish validation aborts from individual failures using invalid IDs and missing routes", async () => {
   const items = ["wp/v2/posts/0", "wp/v2/wp-ts-missing-route"].map((path) => ({
     id: path,
     request: { method: "POST", path, authenticated: false },
@@ -85,7 +85,7 @@ test("匿名批处理仅访问无效文章 id 和不存在的路由，区分校�
   }
 });
 
-test("层级分类偏移到末尾后返回空集合，媒体遍历能找到首个可见项", async () => {
+test("Hierarchical term offsets allow empty results at the end and media iteration finds the first visible item", async () => {
   const wp = createWordPress(client);
   const categories = await wp.getTerms({ taxonomy: "category", perPage: 1, hideEmpty: false });
   const end = await wp.getTerms({
@@ -106,7 +106,7 @@ test("层级分类偏移到末尾后返回空集合，媒体遍历能找到首�
   }
 });
 
-test("认证后只读访问菜单、设置、主题、插件、分类法和文章状态", async () => {
+test("Authenticated reads cover menus, settings, themes, plugins, taxonomies and post statuses", async () => {
   const wp = createWordPress(await localSite());
   assert.ok(Array.isArray((await wp.getMenus()).items));
   assert.ok(Array.isArray((await wp.getMenuItems()).items));
@@ -120,7 +120,7 @@ test("认证后只读访问菜单、设置、主题、插件、分类法和文�
 
 /** 仅在显式开启写入测试时创建带随机标记的临时对象，清理时再次核实归属。 */
 test(
-  "真实写入：草稿、层级页面、分类和标签的创建、关联、批处理与删除",
+  "Live writes create, link, batch and delete drafts, hierarchical pages, categories and tags",
   {
     /** 常规集成测试默认不改变站点数据。 */
     skip: process.env.WP_TS_JD_WRITE !== "1",

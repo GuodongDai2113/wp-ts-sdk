@@ -28,8 +28,8 @@ function fixture(...responses) {
   return { wp, calls };
 }
 
-test("经典菜单、位置和菜单项分别使用正确的集合及永久删除协议", async () => {
-  const menu = { id: 2, name: "首页导航", locations: ["primary"] };
+test("Classic menus, locations and items use their own collections and deletion rules", async () => {
+  const menu = { id: 2, name: "Main navigation", locations: ["primary"] };
   const entry = { id: 9, menus: 2, parent: 0 };
   const location = { name: "primary", menu: 2 };
   const { wp, calls } = fixture(
@@ -76,19 +76,19 @@ test("经典菜单、位置和菜单项分别使用正确的集合及永久删�
     ],
   );
   await assert.rejects(wp.deleteMenu(2), /confirmation/);
-  assert.throws(() => wp.createMenuItem({ menus: 2, title: "缺少网址" }), /URL/);
+  assert.throws(() => wp.createMenuItem({ menus: 2, title: "Missing URL" }), /URL/);
   assert.throws(() => wp.updateMenuItem(9, { parent: 9 }), /parent/);
   assert.equal(calls.length, 12);
 });
 
-test("页面复用层级与模板校验，文章查询保留编辑原文、偏移和置顶条件", async () => {
-  const row = { id: 8, title: { raw: "原文", rendered: "显示" }, template: "full.php", featured_media: 0 };
+test("Pages validate hierarchy and templates while post queries preserve raw text, offsets and sticky filters", async () => {
+  const row = { id: 8, title: { raw: "Original", rendered: "Rendered" }, template: "full.php", featured_media: 0 };
   const { wp, calls } = fixture([row], row, row, row, { ...row, status: "trash" }, [row], { ...row, sticky: false }, [
     row,
   ]);
   const page = (await wp.getPages({ context: "edit", menuOrder: 0, parent: 0, orderBy: "menuOrder" })).items[0];
   assert.equal(page.type, "page");
-  assert.equal(page.title, "原文");
+  assert.equal(page.title, "Original");
   assert.equal(page.template, "full.php");
   assert.equal(page.featuredMedia, 0);
   assert.equal(calls[0].path, "pages");
@@ -96,8 +96,8 @@ test("页面复用层级与模板校验，文章查询保留编辑原文、偏�
   for (const key of ["menu_order", "parent"]) assert.equal(calls[0].query.get(key), "0");
   assert.equal(calls[0].query.get("context"), "edit");
   await wp.getPage(8);
-  await wp.createPage({ title: "原文", template: "full.php", parent: 0 });
-  assert.deepEqual(calls.at(-1).body, { title: "原文", template: "full.php", parent: 0 });
+  await wp.createPage({ title: "Original", template: "full.php", parent: 0 });
+  assert.deepEqual(calls.at(-1).body, { title: "Original", template: "full.php", parent: 0 });
   await wp.updatePage(8, { template: "" });
   assert.equal(calls.at(-1).path, "pages/8");
   assert.equal((await wp.deletePage(8)).status, "trash");
@@ -119,10 +119,10 @@ test("页面复用层级与模板校验，文章查询保留编辑原文、偏�
   assert.equal(calls.length, 8);
 });
 
-test("站点设置只提交有效的局部修改，远程资源查询不会覆盖本地注册表", async () => {
+test("Site settings submit valid partial changes and remote queries preserve the local registry", async () => {
   const genre = { slug: "genre", types: ["book"], restBase: "genres" };
   const { wp, calls } = fixture(
-    { title: "站点", custom: 42 },
+    { title: "Site", custom: 42 },
     { useSmilies: false },
     { genre },
     genre,
@@ -157,7 +157,7 @@ test("站点设置只提交有效的局部修改，远程资源查询不会覆�
   );
 });
 
-test("插件无分页头，安装默认停用，启停与删除独立，主题只读", async () => {
+test("Plugins support unpaginated lists, inactive installs and separate activation and removal while themes are read-only", async () => {
   const plugin = { plugin: "example/main", status: "inactive" };
   const theme = { stylesheet: "parent/child", status: "active" };
   const { wp, calls } = fixture(
@@ -193,7 +193,7 @@ test("插件无分页头，安装默认停用，启停与删除独立，主题�
   assert.equal(calls.length, 8);
 });
 
-test("媒体按多个 MIME 类别筛选，编辑产生新编号，后处理保留原编号", async () => {
+test("Media filters accept multiple MIME groups, edits create new IDs and post-processing preserves IDs", async () => {
   const { wp, calls } = fixture([{ id: 4, mime_type: "image/png" }], { id: 5 }, { id: 4 });
   await wp.getMediaItems({ mediaType: ["image", "video"], status: "inherit", include: [4], context: "edit" });
   assert.deepEqual(calls[0].query.getAll("media_type[]"), ["image", "video"]);
@@ -213,7 +213,7 @@ test("媒体按多个 MIME 类别筛选，编辑产生新编号，后处理保�
   assert.equal(calls.length, 3);
 });
 
-test("分类查询支持层级、组内全部匹配、分类间并集与自定义分类排除", async () => {
+test("Taxonomy queries support hierarchy, all-term matching, unions and custom exclusions", async () => {
   const { wp, calls } = fixture([], []);
   wp.registerTaxonomy("region", "post", { restBase: "regions", showInRest: true });
   await wp.getPosts({
@@ -238,15 +238,15 @@ test("分类查询支持层级、组内全部匹配、分类间并集与自定�
   assert.equal(calls.length, 2);
 });
 
-test("菜单位置无效时不提交写入，位置清空和删除校验返回对象", async () => {
+test("Invalid menu locations prevent writes and clearing or deleting a location validates the response", async () => {
   const { wp, calls } = fixture(
     [],
     { id: 2, locations: ["sidebar"] },
     { deleted: true, previous: { id: 9 } },
     { id: 7 },
   );
-  await assert.rejects(wp.createMenu({ name: "测试", locations: ["footer", "footer"] }), /Duplicate/);
-  await assert.rejects(wp.createMenu({ name: "测试", locations: ["missing"] }), /Unknown menu location/);
+  await assert.rejects(wp.createMenu({ name: "Test", locations: ["footer", "footer"] }), /Duplicate/);
+  await assert.rejects(wp.createMenu({ name: "Test", locations: ["missing"] }), /Unknown menu location/);
   assert.deepEqual(
     calls.map((x) => x.method),
     ["GET"],
@@ -254,12 +254,12 @@ test("菜单位置无效时不提交写入，位置清空和删除校验返回�
   await assert.rejects(wp.updateMenu(2, { locations: [] }), /Unexpected menu locations/);
   await assert.rejects(wp.deleteMenuItem(8, true), /not confirmed/);
   await assert.rejects(wp.getMenu(2), /Unexpected menu resource/);
-  assert.throws(() => wp.updateMenu(undefined, { name: "测试" }), /Menu id/);
-  assert.throws(() => wp.updateMenuItem(undefined, { title: "测试" }), /Menu item id/);
+  assert.throws(() => wp.updateMenu(undefined, { name: "Test" }), /Menu id/);
+  assert.throws(() => wp.updateMenuItem(undefined, { title: "Test" }), /Menu item id/);
   assert.equal(calls.length, 4);
 });
 
-test("菜单父链阻止跨菜单、间接循环和遗留子项，失败前只发出读取", async () => {
+test("Menu parent checks reject cross-menu links, indirect cycles and orphaned children before writing", async () => {
   const root = { id: 1, menus: 7, parent: 0 };
   const child = { id: 2, menus: 7, parent: 1 };
   const grandchild = { id: 3, menus: 7, parent: 2 };
@@ -271,7 +271,7 @@ test("菜单父链阻止跨菜单、间接循环和遗留子项，失败前只�
   assert.ok(calls.every((c) => c.method === "GET"));
 });
 
-test("按编号排序菜单项时冻结筛选条件，拒绝未按菜单筛选的响应", async () => {
+test("Menu item sorting snapshots filters and rejects results from other menus", async () => {
   const { wp, calls } = fixture([{ id: 4, menus: 7 }], [{ id: 5, menus: 8 }]);
   const include = [4, 5];
   const items = wp.iterateMenuItems({ include, orderBy: "include", menus: 7, order: "desc" });
@@ -285,7 +285,7 @@ test("按编号排序菜单项时冻结筛选条件，拒绝未按菜单筛选�
   assert.equal(calls.length, 2);
 });
 
-test("媒体偏移按固定窗口遍历，禁止覆盖原图和混用上传参数", async () => {
+test("Media iteration uses fixed offset windows and rejects original image replacement and mixed upload options", async () => {
   const headers = { "X-WP-Total": "5", "X-WP-TotalPages": "3" };
   const { wp, calls } = fixture(Response.json([], { headers }), Response.json([{ id: 6 }], { headers }), { id: 6 });
   assert.deepEqual(await Array.fromAsync(wp.iterateMedia({ offset: 1, perPage: 2 })), [{ id: 6 }]);

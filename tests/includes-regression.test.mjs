@@ -18,7 +18,7 @@ function categories() {
   return { wp, calls };
 }
 
-test("层级分类偏移查询按需拼接相邻页，保留筛选和分页头", async () => {
+test("Hierarchical term offsets merge adjacent pages on demand while preserving filters and pagination headers", async () => {
   const { wp, calls } = categories();
   const result = await wp.getTerms({ taxonomy: "category", offset: 1, perPage: 2, hideEmpty: false });
   assert.deepEqual(
@@ -38,7 +38,7 @@ test("层级分类偏移查询按需拼接相邻页，保留筛选和分页头",
   assert.deepEqual((await wp.rest.list({ target, offset: 3 })).items, [{ id: 4 }, { id: 5 }]);
 });
 
-test("层级分类遍历每个服务端页只读一次，提前退出不预取", async () => {
+test("Hierarchical term iteration reads each page once and stops without prefetching", async () => {
   const { wp, calls } = categories();
   const data = await Array.fromAsync(wp.iterateTerms({ offset: 1, perPage: 2 }));
   assert.deepEqual(
@@ -61,7 +61,7 @@ test("层级分类遍历每个服务端页只读一次，提前退出不预取",
   );
 });
 
-test("页码与偏移遍历跳过连续空页，短页按窗口大小推进", async () => {
+test("Page and offset iterators skip consecutive empty pages and advance by the full window after short pages", async () => {
   const calls = [];
   const wp = createWordPress({
     /** 第一、三、四页均没有可见记录。 */
@@ -90,7 +90,7 @@ test("页码与偏移遍历跳过连续空页，短页按窗口大小推进", as
   );
 });
 
-test("批处理分块与传输共用站点上限，断网后不重放", async () => {
+test("Batch chunking and transport share site limits and avoid replay after disconnection", async () => {
   const calls = [];
   const client = new WordPressClient({
     /** 所有请求由模拟传输接管。 */
@@ -104,9 +104,9 @@ test("批处理分块与传输共用站点上限，断网后不重放", async ()
     },
   });
   const entries = Array.from({ length: 53 }, () => ({
-    request: { path: "wp/v2/posts", method: "POST", body: { title: "测试" } },
+    request: { path: "wp/v2/posts", method: "POST", body: { title: "Test" } },
   }));
-  const result = await executeWordPressBatch(client, entries, "测试", (body) => body.id === 1, {
+  const result = await executeWordPressBatch(client, entries, "Test", (body) => body.id === 1, {
     maxItems: 26,
     requestBytes: 10000,
     totalBytes: 30000,
@@ -117,7 +117,7 @@ test("批处理分块与传输共用站点上限，断网后不重放", async ()
   assert.equal(result[52].state, "notExecuted");
 });
 
-test("永久删除核对原始编号、确认标志与快照，异常时不重试", async () => {
+test("Permanent deletion verifies the ID, confirmation flag and snapshot without retrying", async () => {
   const replies = [
     { deleted: true, previous: { id: 7 } },
     { deleted: false, previous: { id: 7 } },
@@ -140,7 +140,7 @@ test("永久删除核对原始编号、确认标志与快照，异常时不重�
   assert.equal(replies.length, 0);
 });
 
-test("媒体类型和具体 MIME 按并集验证，拒绝未筛选结果与错误配置", async () => {
+test("Media filters combine groups and MIME types and reject unfiltered results and invalid settings", async () => {
   let calls = 0;
   const wp = createWordPress({
     /** 模拟站点忽略未知 MIME 后返回的集合。 */
@@ -163,7 +163,7 @@ test("媒体类型和具体 MIME 按并集验证，拒绝未筛选结果与错�
   assert.equal(calls, 2);
 });
 
-test("按当前分类关联和注册顺序解析资源，独立命名空间不干扰文章字段", async () => {
+test("Resource resolution respects taxonomy associations, registration order and independent namespaces", async () => {
   const calls = [];
   const wp = createWordPress({
     /** 捕获文章控制器的分类查询和写入字段。 */
@@ -198,10 +198,10 @@ test("按当前分类关联和注册顺序解析资源，独立命名空间不�
   assert.equal(calls.length, 2);
 });
 
-test("自定义路由不能覆盖专用控制器或原生字段，动态调整后可重新解析", () => {
+test("Custom routes protect dedicated controllers and native fields and resolve again after changes", () => {
   const wp = createWordPress({
     async request() {
-      assert.fail("不得发送请求");
+      assert.fail("Unexpected request");
     },
   });
   const book = wp.registerPostType("book", { restBase: "Media" });
@@ -215,14 +215,14 @@ test("自定义路由不能覆盖专用控制器或原生字段，动态调整�
   assert.equal(wp.rest.getConfig(wp.rest.resolve("post", "book")).taxonomies.genre, "genres");
 });
 
-test("注册表只保留 REST 所需字段，忽略旧版后台设置并独立保存关联和功能", () => {
+test("The registry keeps REST fields, ignores legacy admin settings and isolates relationships and capabilities", () => {
   const wp = createWordPress({
     /** 注册表解析完全在本地进行。 */
     async request() {
-      assert.fail("不得发送请求");
+      assert.fail("Unexpected request");
     },
   });
-  const legacy = { label: "故事", labels: {}, show_ui: true, rewrite: true, capabilities: {}, showInRest: true };
+  const legacy = { label: "Story", labels: {}, show_ui: true, rewrite: true, capabilities: {}, showInRest: true };
   const supports = { "page-attributes": true };
   const taxonomies = ["genre"];
   const type = wp.registerPostType("story", { ...legacy, supports, taxonomies, restBase: "stories" });
@@ -242,7 +242,7 @@ test("注册表只保留 REST 所需字段，忽略旧版后台设置并独立�
   assert.equal(wp.rest.getConfig(wp.rest.resolve("taxonomy", "genre")).capabilities.hierarchical, true);
 });
 
-test("写入前固定目标和分类参数，拒绝错误编号和类型的成功响应", async () => {
+test("Writes freeze targets and taxonomy parameters and reject mismatched response IDs and types", async () => {
   const calls = [];
   const replies = [{ id: 7, type: "post", categories: [3], tags: [] }, { id: 8 }, { id: 7, taxonomy: "post_tag" }];
   const wp = createWordPress({
@@ -270,7 +270,7 @@ test("写入前固定目标和分类参数，拒绝错误编号和类型的成�
   assert.equal(calls.length, 3);
 });
 
-test("读取校验编号和资源类型，同时允许按字段投影省略编号", async () => {
+test("Reads verify IDs and resource types while allowing projections to omit IDs", async () => {
   const replies = [{ id: 9 }, { id: 8, taxonomy: "post_tag" }, [{ id: 8, type: "page" }], {}, { slug: "demo" }];
   const wp = createWordPress({
     /** 按顺序提供编号错误、类型错误及字段裁剪后的响应。 */
@@ -286,7 +286,7 @@ test("读取校验编号和资源类型，同时允许按字段投影省略编�
   assert.deepEqual(await wp.rest.get({ target, id: 8, fields: "slug" }), { slug: "demo" });
 });
 
-test("批处理预检后固定后续分块的路径、查询、请求体和上限", async () => {
+test("Batch preflight freezes paths, queries, bodies and limits for later chunks", async () => {
   const calls = [];
   const client = new WordPressClient({
     /** 使用本地响应记录实际发送的子请求。 */
@@ -301,7 +301,7 @@ test("批处理预检后固定后续分块的路径、查询、请求体和上�
     request: { method: "POST", path: "wp/v2/posts/" + id, query: { context: "edit" }, body: { meta: { key: id } } },
   }));
   const limits = { maxItems: 1, requestBytes: 500, totalBytes: 1000 };
-  const pending = executeWordPressBatch(client, entries, "文章", (body) => body.id === 8, limits);
+  const pending = executeWordPressBatch(client, entries, "Post", (body) => body.id === 8, limits);
   entries[1].request.path = "wp/v2/posts/99";
   entries[1].request.query.context = "view";
   entries[1].request.body.meta.key = 99;
@@ -313,7 +313,7 @@ test("批处理预检后固定后续分块的路径、查询、请求体和上�
   assert.deepEqual(calls[1].body, { meta: { key: 2 } });
 });
 
-test("文章的内置与动态分类字段按请求开始时的映射往返", async () => {
+test("Built-in and custom taxonomy fields round-trip using the initial request mapping", async () => {
   const wp = createWordPress({
     /** 切换后续请求使用的字段名，当前响应仍使用原来的字段。 */
     async request({ body }) {
@@ -331,7 +331,7 @@ test("文章的内置与动态分类字段按请求开始时的映射往返", as
   assert.deepEqual(post.restFields.topics, [7]);
 });
 
-test("删除拒绝其他插件的回执和仍处于发布状态的文章", async () => {
+test("Deletion rejects receipts from other plugins and posts that remain published", async () => {
   const wp = createWordPress({
     /** 模拟结构完整但没有确认目标操作的响应。 */
     async request({ path }) {
@@ -345,7 +345,7 @@ test("删除拒绝其他插件的回执和仍处于发布状态的文章", async
   await assert.rejects(wp.deleteMedia(1), /trash/);
 });
 
-test("动态注册路由按完整命名空间判重并隔离内部索引", async () => {
+test("Dynamic routes use the full namespace for uniqueness and isolate internal indexes", async () => {
   const calls = [];
   const wp = createWordPress({
     /** 记录命名空间和集合名，返回与请求编号一致的对象。 */
@@ -374,7 +374,7 @@ test("动态注册路由按完整命名空间判重并隔离内部索引", async
   assert.equal(calls[3], "books/v2/posts/9");
 });
 
-test("未确认回收状态时不能报告成功，也不会升级到永久删除", async () => {
+test("Unconfirmed trash operations fail without escalating to permanent deletion", async () => {
   const wp = createWordPress({
     /** 仅返回编号，模拟服务端缺少回收状态。 */
     async request({ query }) {
@@ -386,15 +386,15 @@ test("未确认回收状态时不能报告成功，也不会升级到永久删�
   await assert.rejects(wp.deleteMedia(3), /trash/);
 });
 
-test("旧的更新签名、非普通对象及无效查询都在请求前被拒绝", async () => {
+test("Legacy update signatures, non-plain objects and invalid queries fail before dispatch", async () => {
   const wp = createWordPress({
     /** 非法输入不应触发网络请求。 */
     async request() {
-      assert.fail("不应发出请求");
+      assert.fail("Unexpected request");
     },
   });
-  await assert.rejects(wp.updatePost({ id: 1, title: "旧签名" }), /id and fields/);
-  await assert.rejects(wp.updateTerm({ id: 1, name: "旧签名" }), /id and fields/);
+  await assert.rejects(wp.updatePost({ id: 1, title: "Legacy signature" }), /id and fields/);
+  await assert.rejects(wp.updateTerm({ id: 1, name: "Legacy signature" }), /id and fields/);
   await assert.rejects(wp.updatePost(1, new Date()), /post data/);
   await assert.rejects(wp.updateTerm(1, { meta: { field: new Map() } }), /Invalid JSON/);
   await assert.rejects(wp.getTerms({ perPage: "2" }), /per page/);
@@ -402,7 +402,7 @@ test("旧的更新签名、非普通对象及无效查询都在请求前被拒�
   await assert.rejects(wp.getPosts({ type: ["post"] }), /single/);
 });
 
-test("自定义分类字段在创建、读取、分页和遍历中使用相同映射", async () => {
+test("Custom taxonomy fields use the same mapping for creation, reads, pagination and iteration", async () => {
   const wp = createWordPress({
     /** 同时模拟单条结果和仅含一条记录的集合。 */
     async request({ path, method, query }) {

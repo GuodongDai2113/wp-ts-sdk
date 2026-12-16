@@ -1,7 +1,8 @@
 {
   "name": "@jellydai/wp-ts-sdk",
   "version": "1.0.0",
-  "description": "面向 Node.js 的 WordPress REST API 客户端，支持多站点账号、内容管理和插件扩展。",
+  "license": "MIT",
+  "description": "A WordPress REST API client for Node.js with TypeScript support, multi-site accounts, content management and plugin extensions.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/GuodongDai2113/wp-ts-sdk.git"
@@ -61,7 +62,6 @@
   },
   "files": [
     "dist",
-    "docs",
-    "CHANGELOG.md"
+    "docs"
   ]
 }

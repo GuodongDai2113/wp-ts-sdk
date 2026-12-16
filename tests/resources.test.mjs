@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createWordPress, WordPressClient, Post, Term, postFromRest, termFromRest } from "@jellydai/wp-ts-sdk";
 
-test("远程对象省略未知字段，保留零值、原始字段和本地初始化语义", () => {
+test("Remote objects omit missing fields and preserve zeros, raw fields and local initialization behavior", () => {
   const post = postFromRest({ id: 1, title: { raw: "" }, parent: 0, extra: false, meta: { rating: 0 } });
   assert.ok(post instanceof Post);
   assert.equal(post.title, "");
@@ -24,7 +24,7 @@ test("远程对象省略未知字段，保留零值、原始字段和本地初�
   assert.equal(new Post({ id: 1 }).status, "publish");
 });
 
-test("站点扩展隔离，文章与分类元数据按注册路由读取、更新和重置", async () => {
+test("Site extensions stay isolated and metadata operations follow registered post and term routes", async () => {
   const calls = [];
   const transport = {
     /** 模拟服务端返回的元数据和自定义字段。 */
@@ -68,7 +68,7 @@ test("站点扩展隔离，文章与分类元数据按注册路由读取、更�
   assert.equal(calls.length, count);
 });
 
-test("集合按页或偏移量遍历，保留筛选条件并支持提前退出", async () => {
+test("Collections support page and offset iteration with stable filters and early exit", async () => {
   const calls = [];
   const wp = createWordPress({
     /** 模拟五条记录并按实际页码或偏移量切片。 */
@@ -109,7 +109,7 @@ test("集合按页或偏移量遍历，保留筛选条件并支持提前退出",
   assert.equal((await Array.fromAsync(wp.iterateMedia({ perPage: 2 }))).length, 5);
 });
 
-test("媒体使用带边界的表单上传，支持读取、编辑、关联和显式永久删除", async () => {
+test("Media uploads use multipart boundaries and support reads, edits, associations and explicit permanent deletion", async () => {
   const requests = [];
   const wp = createWordPress(
     new WordPressClient({
@@ -129,7 +129,7 @@ test("媒体使用带边界的表单上传，支持读取、编辑、关联和�
   );
   const file = new Blob(["sample"], { type: "image/png" });
   const media = await wp.uploadMedia(file, "photo.png", {
-    altText: "示例",
+    altText: "Example",
     post: 1,
     generateSubSizes: false,
     convertFormat: true,
@@ -141,7 +141,7 @@ test("媒体使用带边界的表单上传，支持读取、编辑、关联和�
   const form = await upload.formData();
   assert.equal(form.get("file").name, "photo.png");
   assert.equal(await form.get("file").text(), "sample");
-  assert.equal(form.get("alt_text"), "示例");
+  assert.equal(form.get("alt_text"), "Example");
   assert.equal(form.get("post"), "1");
   assert.equal(form.get("generate_sub_sizes"), "false");
   assert.equal(form.get("convert_format"), "true");

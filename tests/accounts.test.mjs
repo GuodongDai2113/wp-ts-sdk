@@ -15,7 +15,7 @@ async function workspace(t) {
   return join(root, "accounts");
 }
 
-test("首次并发写入时，四个独立进程共享密钥，所有账号均可解密", async (t) => {
+test("Four concurrent writers share one key and can decrypt every account", async (t) => {
   const directory = await workspace(t);
   const store = createAccountManager({ directory });
   const prefixes = ["a", "b", "c", "d"];
@@ -40,7 +40,7 @@ test("首次并发写入时，四个独立进程共享密钥，所有账号均�
   assert.deepEqual((await readdir(directory)).sort(), ["accounts.json", "accounts.key"]);
 });
 
-test("不同实例并发新增、改名和删除时保留全部变更", async (t) => {
+test("Concurrent additions, renames and deletions across instances preserve all changes", async (t) => {
   const directory = await workspace(t);
   const a = createAccountManager({ directory });
   const b = createAccountManager({ directory });
@@ -61,7 +61,7 @@ test("不同实例并发新增、改名和删除时保留全部变更", async (t
   assert.deepEqual(await readFile(join(directory, "accounts.key")), key);
 });
 
-test("重名竞争只能成功一次，校验失败后立即释放锁", async (t) => {
+test("Only one writer can claim a name and failed validation releases the lock", async (t) => {
   const directory = await workspace(t);
   const store = createAccountManager({ directory });
   const results = await Promise.allSettled([store.create(account("a")), store.create(account("a"))]);
@@ -73,7 +73,7 @@ test("重名竞争只能成功一次，校验失败后立即释放锁", async (t
   assert.deepEqual(await store.list(), []);
 });
 
-test("只读访问不建目录，过期锁可回收，损坏的账号文件保持原样", async (t) => {
+test("Reads leave directories untouched, stale locks expire and corrupt files remain intact", async (t) => {
   const directory = await workspace(t);
   const store = createAccountManager({ directory });
   assert.deepEqual(await store.list(), []);
@@ -90,7 +90,7 @@ test("只读访问不建目录，过期锁可回收，损坏的账号文件保�
   await assert.rejects(readdir(lock), { code: "ENOENT" });
 });
 
-test("本地账号管理器不返回凭据，局部改名可保留密码，切换身份必须重新提供密码", async (t) => {
+test("Account summaries omit credentials, renames preserve passwords and identity changes require a new password", async (t) => {
   const directory = await workspace(t);
   const manager = createAccountManager({ directory });
   const saved = await manager.create(account("alpha"));
@@ -133,7 +133,7 @@ async function verifyConnection(directory, expected) {
   await client.request({ method: "GET", path: "wp/v2/posts" });
 }
 
-test("各公开入口均不暴露存储器、凭据读取方法或旧查询工具", async () => {
+test("Public exports exclude storage internals, credential readers and legacy query helpers", async () => {
   for (const entry of [
     "@jellydai/wp-ts-sdk",
     "@jellydai/wp-ts-sdk/client",
@@ -157,7 +157,7 @@ test("各公开入口均不暴露存储器、凭据读取方法或旧查询工�
   }
 });
 
-test("已保存账号拒绝跨源覆盖，缺失密钥时仍可读取摘要并保护已有文件", async (t) => {
+test("Saved accounts reject cross-origin overrides and missing keys still allow safe summary reads", async (t) => {
   const directory = await workspace(t);
   const manager = createAccountManager({ directory });
   const saved = await manager.create(account("main"));
@@ -174,7 +174,7 @@ test("已保存账号拒绝跨源覆盖，缺失密钥时仍可读取摘要并�
   assert.deepEqual(await readdir(directory), ["accounts.json"]);
 });
 
-test("账号变更和删除后，新旧客户端各自保留创建时的站点与身份", async (t) => {
+test("Existing and new clients retain their own site and identity after account changes", async (t) => {
   const manager = createAccountManager({ directory: await workspace(t) });
   const original = account("first");
   const updated = { ...account("second"), siteUrl: "https://second.invalid", username: "editor" };

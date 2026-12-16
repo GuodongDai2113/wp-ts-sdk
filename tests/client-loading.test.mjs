@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { createAccountManager } from "@jellydai/wp-ts-sdk/accounts";
 import * as clientApi from "@jellydai/wp-ts-sdk/client";
 
-test("通信和只读账号操作不加载文件锁，首次写入时才加载", async (t) => {
+test("The first account write loads the lock library lazily", async (t) => {
   const require = createRequire(import.meta.url);
   const lockPath = require.resolve("proper-lockfile");
   assert.equal("createAccountManager" in clientApi, false);

@@ -3,10 +3,10 @@ import { test } from "node:test";
 import { ClientError, WordPressClient, WordPressError } from "@jellydai/wp-ts-sdk/client";
 import { createBatchRequest, chunkBatchEntries } from "../dist/client/rest/batch.js";
 
-test("公开入口只提供客户端异常体系和业务接口，不暴露底层批处理工具", async () => {
+test("Public exports expose client errors and SDK operations while keeping batch helpers private", async () => {
   const sdk = await import("@jellydai/wp-ts-sdk");
   assert.equal(sdk.ClientError, ClientError);
-  const error = new ClientError("测试");
+  const error = new ClientError("Test");
   assert.equal(error.name, "ClientError");
   assert.equal(error.code, "CLIENT_ERROR");
   for (const subclass of [sdk.NetworkError, sdk.TimeoutError, sdk.HttpError, sdk.WordPressError]) {
@@ -53,7 +53,7 @@ function item(id, request = {}) {
   return { id: String(id), request: { method: "POST", path, ...request } };
 }
 
-test("拒绝覆盖方法、路由及响应模式，所有无效请求均在发送前失败", async () => {
+test("Invalid method, route and response mode overrides fail before dispatch", async () => {
   const { client, calls } = fixture();
   for (const key of ["_method", ".method", "_method[]", "_envelope", "_jsonp", "rest_route", "rest.route"]) {
     await assert.rejects(client.request({ ...read, query: { [key]: "POST" } }), /Reserved/);
@@ -67,7 +67,7 @@ test("拒绝覆盖方法、路由及响应模式，所有无效请求均在发�
   assert.equal(defaults.calls.length, 0);
 });
 
-test("匿名请求过滤默认凭据和单次凭据，后续认证请求不受影响", async () => {
+test("Anonymous requests strip default and per-request credentials without affecting later authentication", async () => {
   const { client, calls } = fixture({
     authentication: { bearerToken: "demo" },
     defaultHeaders: { Cookie: "session=test", "X-WP-Nonce": "test" },
@@ -82,7 +82,7 @@ test("匿名请求过滤默认凭据和单次凭据，后续认证请求不受�
   assert.equal(calls[1].headers["x-wp-nonce"], "test");
 });
 
-test("站点根地址与三种固定链接模式均保留子目录和数组查询参数", async () => {
+test("All three permalink modes preserve site subdirectories and array parameters", async () => {
   for (const suffix of ["?", "#", "?x", "#x"]) assert.throws(() => new WordPressClient({ baseUrl: baseUrl + suffix }));
   for (const [route, expected] of [
     [undefined, "/blog/wp-json/"],
@@ -91,18 +91,18 @@ test("站点根地址与三种固定链接模式均保留子目录和数组查�
     [{ mode: "query" }, "/blog/index.php"],
   ]) {
     const { client, calls } = fixture({ route });
-    await client.request({ ...read, path: path + "/%E4%B8%AD", query: { include: [1, 2] } });
+    await client.request({ ...read, path: path + "/%E2%9C%93", query: { include: [1, 2] } });
     const { url } = calls[0];
     assert.deepEqual(url.searchParams.getAll("include[]"), ["1", "2"]);
     if (route?.mode === "query") {
       assert.equal(url.pathname, expected);
-      assert.equal(url.searchParams.get("rest_route"), "/" + path + "/中");
-    } else assert.equal(decodeURIComponent(url.pathname), expected + path + "/中");
+      assert.equal(url.searchParams.get("rest_route"), "/" + path + "/✓");
+    } else assert.equal(decodeURIComponent(url.pathname), expected + path + "/✓");
   }
   for (const prefix of ["../api", "//other", "%2e%2e", ""]) assert.throws(() => fixture({ route: { prefix } }));
 });
 
-test("批处理校验方法、子请求选项、数量和分块上限", async () => {
+test("Batch validation checks methods, request options, item counts and chunk limits", async () => {
   const { client, calls } = fixture();
   for (const method of ["GET", "HEAD", "OPTIONS"]) await assert.rejects(client.batch([item(1, { method })]), /method/);
   for (const method of ["POST", "PATCH", "PUT", "DELETE"])
@@ -119,18 +119,18 @@ test("批处理校验方法、子请求选项、数量和分块上限", async ()
   assert.equal(calls.length, 0);
   assert.equal(createBatchRequest(entries, { maxItems: 26 }).body.requests.length, 26);
   assert.deepEqual(
-    chunkBatchEntries(entries, "测试", { requestBytes: 5000, totalBytes: 10000, maxItems: 10 }).map((c) => c.length),
+    chunkBatchEntries(entries, "Test", { requestBytes: 5000, totalBytes: 10000, maxItems: 10 }).map((c) => c.length),
     [10, 10, 6],
   );
 });
 
-test("批处理保留查询模式路由、数字响应头和逐项错误", async () => {
+test("Batch responses preserve query routes, numeric headers and per-item errors", async () => {
   const { client, calls } = fixture({ route: { mode: "query" } }, () =>
     Response.json(
       {
         responses: [
           { status: 201, headers: { "X-WP-Total": 3, "X-WP-TotalPages": 1 }, body: { id: 1 } },
-          { status: 403, body: { code: "rest_forbidden", message: "禁止访问" } },
+          { status: 403, body: { code: "rest_forbidden", message: "Access denied" } },
         ],
       },
       { status: 207 },
@@ -147,12 +147,12 @@ test("批处理保留查询模式路由、数字响应头和逐项错误", async
   assert.ok(result.items[1].error instanceof WordPressError);
 });
 
-test("统一验证失败保留未执行项，禁止重放整个批次", async () => {
+test("Validation failure preserves unexecuted items and prevents batch replay", async () => {
   const { client, calls } = fixture({}, () =>
     Response.json(
       {
         failed: "validation",
-        responses: [null, { status: 400, body: { code: "rest_invalid_param", message: "参数错误" } }],
+        responses: [null, { status: 400, body: { code: "rest_invalid_param", message: "Invalid parameter" } }],
       },
       { status: 207 },
     ),
@@ -163,7 +163,7 @@ test("统一验证失败保留未执行项，禁止重放整个批次", async ()
   assert.equal(calls.length, 1);
 });
 
-test("服务端等待超过上限时停止自动重试，保留错误上下文", async () => {
+test("Excessive server delays stop retries and preserve error context", async () => {
   for (const status of [429, 503, 501, 505]) {
     const { client, calls } = fixture(
       {},
@@ -179,14 +179,14 @@ test("服务端等待超过上限时停止自动重试，保留错误上下文",
   }
   const { client, calls } = fixture({}, (n) =>
     n === 1
-      ? Response.json({ code: "busy", message: "稍后重试" }, { status: 503, headers: { "Retry-After": "0" } })
+      ? Response.json({ code: "busy", message: "Try again later" }, { status: 503, headers: { "Retry-After": "0" } })
       : Response.json({}),
   );
   await client.request(read);
   assert.equal(calls.length, 2);
 });
 
-test("拒绝超出定时器范围的配置和错误的 JSON 请求头", async () => {
+test("The client rejects timer overflow and invalid JSON headers", async () => {
   const overflow = 2 ** 31;
   assert.throws(() => fixture({ communication: { requestTimeoutMs: overflow } }));
   const { client, calls } = fixture();
@@ -198,7 +198,7 @@ test("拒绝超出定时器范围的配置和错误的 JSON 请求头", async ()
   assert.equal(calls.length, 0);
 });
 
-test("网络错误的诊断地址不包含查询参数", async () => {
+test("Network error URLs omit query parameters", async () => {
   const { client } = fixture({ communication: { retryAttempts: 0 } }, () => {
     throw new Error("offline");
   });
@@ -207,16 +207,16 @@ test("网络错误的诊断地址不包含查询参数", async () => {
   });
 });
 
-test("超时覆盖响应流读取，主动取消不触发重试", async () => {
+test("Timeouts cover response streams and explicit cancellation prevents retries", async () => {
   const { client, calls } = fixture({ communication: { retryAttempts: 0 } }, () => new Response(new ReadableStream()));
   await assert.rejects(client.request({ ...read, timeoutMs: 20 }), { code: "REQUEST_TIMEOUT" });
   const controller = new AbortController();
-  controller.abort(new Error("取消读取"));
-  await assert.rejects(client.request({ ...read, signal: controller.signal }), /取消读取/);
+  controller.abort(new Error("Read canceled"));
+  await assert.rejects(client.request({ ...read, signal: controller.signal }), /Read canceled/);
   assert.equal(calls.length, 1);
 });
 
-test("错误正文无法解析时保留状态和脱敏地址，响应大小限制独立生效", async () => {
+test("Malformed error bodies preserve status and sanitized URLs while size limits apply independently", async () => {
   const { client } = fixture(
     {},
     () => new Response("bad", { status: 400, headers: { "Content-Type": "application/json" } }),

@@ -85,9 +85,12 @@ export async function verifyAccounts(
 
 /** 验证批处理方法和传输选项在编译阶段受到约束。 */
 export async function verifyBatchContract(client: WordPressClient) {
-  await client.batch([{ id: "write", request: { method: "PATCH", path: "wp/v2/posts/1", body: { title: "示例" } } }], {
-    maxItems: 1,
-  });
+  await client.batch(
+    [{ id: "write", request: { method: "PATCH", path: "wp/v2/posts/1", body: { title: "Example" } } }],
+    {
+      maxItems: 1,
+    },
+  );
   // @ts-expect-error WordPress 批处理不接受读取请求。
   await client.batch([{ id: "read", request: { method: "GET", path: "wp/v2/posts" } }]);
   // @ts-expect-error 子请求不得独立配置超时。
@@ -122,7 +125,7 @@ export function verifyClientError(
   item: import("@jellydai/wp-ts-sdk/client").BatchResultItem,
   options: import("@jellydai/wp-ts-sdk/client").ClientErrorOptions,
 ): import("@jellydai/wp-ts-sdk").ClientError {
-  return item.state === "failed" ? item.error : new ClientError("测试", options);
+  return item.state === "failed" ? item.error : new ClientError("Test", options);
 }
 
 /** 编译检查模型和业务入口共用查询参数，拒绝服务端专用条件。 */
@@ -139,14 +142,14 @@ export function verifyModelQueries(wp: WordPress) {
 export async function verifyResourceFields(wp: WordPress) {
   const book = wp.registerPostType("book", { showInRest: true, restBase: "books" });
   const genre = wp.registerTaxonomy("genre", book.slug, { showInRest: true, restBase: "genres" });
-  const post: Post = await wp.createPost({ type: genre.types[0], title: "示例", status: "draft", featuredMedia: 7 });
+  const post: Post = await wp.createPost({ type: genre.types[0], title: "Example", status: "draft", featuredMedia: 7 });
   const author: number | undefined = post.author;
   await wp.updatePost(post.id, { type: book.slug, author });
   await wp.getTerms({ taxonomy: genre.slug, post: post.id, hideEmpty: false, perPage: 10 });
   // @ts-expect-error 查询参数只接受 SDK 的驼峰字段。
   await wp.getPosts({ per_page: 10 });
   // @ts-expect-error 文章字段与 REST 标题字段一致。
-  await wp.createPost({ post_title: "示例" });
+  await wp.createPost({ post_title: "Example" });
   // @ts-expect-error 文章编号使用小写 id。
   void post.ID;
 }
@@ -164,7 +167,7 @@ export async function verifyControllers(wp: WordPress) {
   // @ts-expect-error 分类项不能按文章发布时间排序。
   await wp.rest.list({ target: term, orderBy: "date" });
   // @ts-expect-error 不能向分类项写入文章字段。
-  await wp.rest.create({ target: term, data: { name: "分类", title: "文章" } });
+  await wp.rest.create({ target: term, data: { name: "Category", title: "Post" } });
   const books = wp.rest.controller({ namespace: "demo/v1", route: "books", fields: { displayName: "display_name" } });
   const page = await books.page<{ /** 书名。 */ displayName: string }>({ perPage: 5 });
   return page.items[0]?.displayName;
@@ -172,12 +175,12 @@ export async function verifyControllers(wp: WordPress) {
 
 /** 统一检查资源更新参数、分页类型和注册表可见性。 */
 export async function verifyResourceInputs(wp: WordPress) {
-  await wp.updatePost(1, { title: "文章" });
-  await wp.updateTerm(2, { name: "分类" });
+  await wp.updatePost(1, { title: "Post" });
+  await wp.updateTerm(2, { name: "Category" });
   // @ts-expect-error 编号必须独立传入。
-  await wp.updatePost({ id: 1, title: "文章" });
+  await wp.updatePost({ id: 1, title: "Post" });
   // @ts-expect-error 分类项编号不属于写入字段。
-  await wp.updateTerm(2, { id: 2, name: "分类" });
+  await wp.updateTerm(2, { id: 2, name: "Category" });
   // @ts-expect-error 每次只接受一个集合标识。
   await wp.getPosts({ type: ["post"] });
   // @ts-expect-error 分类查询统一使用数值分页。
