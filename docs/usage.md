@@ -17,10 +17,10 @@ npm test
 
 ## 使用示例
 
-构建后，可在项目内的 ESM 脚本中使用统一入口，也可分别从 `@jellydai/wp-ts/core` 和 `@jellydai/wp-ts/includes` 导入。
+构建后，可在项目内的 ESM 脚本中使用统一入口，也可分别从 `@jellydai/wp-ts-sdk/core` 和 `@jellydai/wp-ts-sdk/includes` 导入。
 
 ```ts
-import { WordPressClient, createWordPress } from "@jellydai/wp-ts";
+import { WordPressClient, createWordPress } from "@jellydai/wp-ts-sdk";
 
 const client = new WordPressClient({
   /** 替换为目标站点的根地址。 */
@@ -96,7 +96,7 @@ await wp.wp_update_post({ ID: 7, featured_media: attachment.id });
 `createAccountManager()` 管理本机的站点连接配置。增删改查均不访问远程站点，也不会修改 WordPress 用户。默认目录沿用系统用户配置目录下的 `wp-api`。需要隔离配置时，将相同的 `{ directory }` 传给管理器和 `WordPressClient.fromSaved()`。
 
 ```ts
-import { createAccountManager, WordPressClient } from "@jellydai/wp-ts";
+import { createAccountManager, WordPressClient } from "@jellydai/wp-ts-sdk";
 
 const accounts = createAccountManager();
 const saved = await accounts.create({

@@ -1,3 +1,4 @@
+import { MAX_TIMER_MS } from "../config/index.js";
 import { TimeoutError } from "../errors/timeout-error.js";
 
 /** 带有释放函数的组合取消信号。 */
@@ -12,8 +13,8 @@ export interface TimeoutSignal {
 
 /** 创建同时受外部取消信号与超时控制的取消信号。 */
 export function createTimeoutSignal(timeoutMs: number, externalSignal?: AbortSignal): TimeoutSignal {
-  if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0) {
-    throw new TypeError("Timeout must be a positive integer.");
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > MAX_TIMER_MS) {
+    throw new TypeError("Timeout must be within the supported timer range.");
   }
 
   const controller = new AbortController();

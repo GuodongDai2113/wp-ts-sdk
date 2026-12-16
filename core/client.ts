@@ -5,9 +5,10 @@ import {
   DEFAULT_RETRY_ATTEMPTS,
   DEFAULT_RETRY_DELAY_MS,
   DEFAULT_MAX_RESPONSE_BYTES,
+  MAX_TIMER_MS,
 } from "./config/index.js";
 import type { CommunicationOptions, RestRequest } from "./contracts/request.js";
-import { normalizeBaseUrl } from "./rest/url.js";
+import { normalizeBaseUrl, normalizeRoute, type RestRouteOptions } from "./rest/url.js";
 import { createAuthenticationHeaders, type AuthenticationConfig } from "./transport/authentication.js";
 import type { FetchImplementation } from "./transport/http.js";
 import { HttpTransport } from "./transport/http.js";
@@ -31,7 +32,9 @@ export interface WordPressClientOptions {
   baseUrl: string;
   /** 客户端统一管理的认证配置。 */
   authentication?: AuthenticationConfig;
-  /** 每个请求都会携带的默认请求头。 */
+  /** 站点固定链接模式及 REST 前缀。 */
+  route?: RestRouteOptions;
+  /** 默认请求头，匿名请求将过滤身份信息。 */
   defaultHeaders?: Readonly<Record<string, string>>;
   /** 可覆盖的默认通信策略，不读取环境变量。 */
   communication?: Partial<CommunicationOptions>;
@@ -43,7 +46,7 @@ export interface WordPressClientOptions {
 
 /** 使用已保存账号创建客户端时可覆盖的连接选项。 */
 export interface SavedClientOptions
-  extends AccountManagerOptions, Pick<WordPressClientOptions, "communication" | "fetchImplementation"> {
+  extends AccountManagerOptions, Omit<WordPressClientOptions, "authentication" | "name" | "baseUrl"> {
   /** 临时覆盖站点路径，必须与保存的地址同源。 */
   siteUrl?: string;
 }
@@ -57,7 +60,7 @@ export class WordPressClient implements RestRequester, BatchRequester {
 
   /** 按名称加载本地账号，仅允许在同源站点内临时切换路径。 */
   static async fromSaved(name: string, options: SavedClientOptions = {}): Promise<WordPressClient> {
-    const { directory, siteUrl, communication, fetchImplementation } = options;
+    const { directory, siteUrl, communication, fetchImplementation, route, defaultHeaders, maxResponseBytes } = options;
     const { AccountStore } = await import("./accounts/store.js");
     const account = await new AccountStore({ directory }).getCredentials(name);
     if (!account) throw new Error("Account not found.");
@@ -73,6 +76,9 @@ export class WordPressClient implements RestRequester, BatchRequester {
       authentication: { username: account.username, applicationPassword: account.appPassword },
       communication,
       fetchImplementation,
+      route,
+      defaultHeaders,
+      maxResponseBytes,
     });
   }
 
@@ -100,6 +106,7 @@ export class WordPressClient implements RestRequester, BatchRequester {
     }
     this.#requestOptions = {
       baseUrl: this.siteUrl,
+      route: normalizeRoute(options.route),
       authentication: options.authentication ? Object.freeze({ ...options.authentication }) : undefined,
       defaultHeaders: mergeHeaders({ Accept: "application/json" }, options.defaultHeaders),
       communication,
@@ -145,7 +152,11 @@ function resolveCommunicationOptions(options: Partial<CommunicationOptions> = {}
     ...Object.fromEntries(Object.entries(options).filter(([, value]) => value !== undefined)),
   };
   for (const [name, value] of Object.entries(resolved)) {
-    if (!Number.isSafeInteger(value) || value < (name === "requestTimeoutMs" ? 1 : 0)) {
+    if (
+      (name !== "retryAttempts" && value > MAX_TIMER_MS) ||
+      !Number.isSafeInteger(value) ||
+      value < (name === "requestTimeoutMs" ? 1 : 0)
+    ) {
       throw new TypeError(`Invalid communication option: ${name}`);
     }
   }

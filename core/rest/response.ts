@@ -3,16 +3,27 @@ import { CoreError } from "../errors/base-error.js";
 import { NetworkError } from "../errors/network-error.js";
 import { HttpError } from "../errors/http-error.js";
 import { WordPressError } from "../errors/wordpress-error.js";
-import type { RestResponse, ResponsePagination, WordPressErrorPayload } from "../contracts/response.js";
+import type { RestResponse, ResponsePagination } from "../contracts/response.js";
 import { headersToRecord } from "../transport/headers.js";
 
-/** 判断解析后的响应是否为标准 WordPress 错误对象。 */
-function isWordPressErrorPayload(value: unknown): value is WordPressErrorPayload {
-  if (typeof value !== "object" || value === null) return false;
-  const candidate = value as Partial<WordPressErrorPayload>;
-  return typeof candidate.code === "string" && typeof candidate.message === "string";
-}
+import { isWordPressErrorPayload } from "./error-parser.js";
+import { DEFAULT_MAX_RESPONSE_BYTES } from "../config/index.js";
+import { redactUrl } from "./url.js";
 
+/** 只保留限流和重试相关的响应头，避免将认证信息写入异常。 */
+function errorContext(response: Response, url: string) {
+  const retryAfter = response.headers.get("retry-after");
+  return {
+    /** 原始 HTTP 状态码。 */
+    status: response.status,
+    /** 原始 HTTP 状态文本。 */
+    statusText: response.statusText,
+    /** 不携带查询参数的诊断地址。 */
+    details: { url: redactUrl(url) },
+    /** 服务端建议的最短等待时间。 */
+    retryAfter: retryAfter ?? undefined,
+  };
+}
 /** 将可选的十进制响应头解析为非负整数。 */
 function parseCountHeader(value: string | null): number | undefined {
   if (value === null || !/^\d+$/.test(value)) return undefined;
@@ -133,10 +144,13 @@ async function parseBody(
 /** 解析原始 HTTP 响应并将非成功响应转换为统一异常。 */
 export async function parseResponse<TData = unknown>(
   response: Response,
-  maxResponseBytes = 25 * 1024 * 1024,
+  maxResponseBytes = DEFAULT_MAX_RESPONSE_BYTES,
   signal?: AbortSignal,
   responseType: ResponseType = "auto",
+  requestUrl = "",
 ): Promise<RestResponse<TData>> {
+  // 自定义 Fetch 返回的 Response 可能未设置地址，此时使用实际请求地址。
+  const url = response.url || requestUrl;
   if (!["auto", "json", "text", "bytes"].includes(responseType)) throw new TypeError("Invalid response type.");
   if (response.status >= 300 && response.status < 400) {
     void response.body?.cancel().catch(() => undefined);
@@ -145,8 +159,8 @@ export async function parseResponse<TData = unknown>(
       statusText: response.statusText,
       code: "UNSAFE_REDIRECT",
       details: {
-        url: response.url,
-        location: response.headers.get("location"),
+        url: redactUrl(url),
+        location: redactUrl(response.headers.get("location") ?? ""),
       },
     });
   }
@@ -156,26 +170,22 @@ export async function parseResponse<TData = unknown>(
   } catch (error) {
     if (response.ok || !(error instanceof CoreError) || error.code !== "INVALID_JSON_RESPONSE") throw error;
     throw new HttpError(`HTTP request failed with status ${response.status}.`, {
-      status: response.status,
+      ...errorContext(response, url),
       cause: error,
     });
   }
   if (!response.ok) {
     if (isWordPressErrorPayload(data)) {
       throw new WordPressError(data.message, {
-        status: response.status,
-        statusText: response.statusText,
+        ...errorContext(response, url),
         responseBody: data,
         wordpressCode: data.code,
         wordpressData: data.data,
-        details: { url: response.url },
       });
     }
     throw new HttpError(`HTTP request failed with status ${response.status}.`, {
-      status: response.status,
-      statusText: response.statusText,
+      ...errorContext(response, url),
       responseBody: data,
-      details: { url: response.url },
     });
   }
 
@@ -184,7 +194,7 @@ export async function parseResponse<TData = unknown>(
     status: response.status,
     statusText: response.statusText,
     ok: response.ok,
-    url: response.url,
+    url,
     headers: headersToRecord(response.headers),
     data: data as TData,
     ...(pagination ? { pagination } : {}),

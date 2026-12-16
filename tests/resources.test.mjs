@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createWordPress, WordPressClient, WP_Post, WP_Term, postFromRest, termFromRest } from "@jellydai/wp-ts";
+import { createWordPress, WordPressClient, WP_Post, WP_Term, postFromRest, termFromRest } from "@jellydai/wp-ts-sdk";
 
 test("远程对象省略未知字段，保留零值、原始字段和本地初始化语义", () => {
   const post = postFromRest({ id: 1, title: { raw: "" }, parent: 0, extra: false, meta: { rating: 0 } });

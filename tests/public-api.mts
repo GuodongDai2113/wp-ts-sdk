@@ -1,4 +1,4 @@
-import type { WordPress, SiteSettings, PluginStatus, MenuItem, MediaItem, WP_Post } from "@jellydai/wp-ts";
+import type { WordPress, SiteSettings, PluginStatus, MenuItem, MediaItem, WP_Post } from "@jellydai/wp-ts-sdk";
 
 /** 模拟外部 TypeScript 项目的调用方式，只编译声明，不执行任何站点操作。 */
 export async function verifyPublicApi(wp: WordPress, status: PluginStatus) {
@@ -38,7 +38,7 @@ import {
   type AccountManagerOptions,
   type CreateAccountInput,
   type UpdateAccountInput,
-} from "@jellydai/wp-ts";
+} from "@jellydai/wp-ts-sdk";
 
 /** 编译验证账号管理接口与客户端共享目录，且摘要不暴露应用密码。 */
 export async function verifyAccounts(
@@ -54,4 +54,15 @@ export async function verifyAccounts(
   manager.query();
   const updated = await manager.update(saved.name, patch);
   return WordPressClient.fromSaved(updated.name, options);
+}
+
+/** 验证批处理方法和传输选项在编译阶段受到约束。 */
+export async function verifyBatchContract(client: WordPressClient) {
+  await client.batch([{ id: "write", request: { method: "PATCH", path: "wp/v2/posts/1", body: { title: "示例" } } }], {
+    maxItems: 1,
+  });
+  // @ts-expect-error WordPress 批处理不接受读取请求。
+  await client.batch([{ id: "read", request: { method: "GET", path: "wp/v2/posts" } }]);
+  // @ts-expect-error 子请求不得独立配置超时。
+  await client.batch([{ id: "write", request: { method: "POST", path: "wp/v2/posts", timeoutMs: 100 } }]);
 }

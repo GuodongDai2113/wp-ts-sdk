@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { WordPressClient } from "@jellydai/wp-ts/core";
-import { createWordPress } from "@jellydai/wp-ts/includes";
+import { WordPressClient } from "@jellydai/wp-ts-sdk/core";
+import { createWordPress } from "@jellydai/wp-ts-sdk/includes";
 
 test("通过公开入口查询自定义文章，正确转换路由、分页和实体", async () => {
   const client = new WordPressClient({

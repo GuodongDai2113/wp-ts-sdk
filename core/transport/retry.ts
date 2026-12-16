@@ -1,3 +1,5 @@
+import { MAX_BACKOFF_MS } from "../config/index.js";
+import { HttpError } from "../errors/http-error.js";
 import { CoreError } from "../errors/base-error.js";
 
 /** 重试执行器的配置。 */
@@ -36,6 +38,15 @@ function delay(durationMs: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
+/** 解析限流和服务暂不可用响应中的最短等待时间，忽略无效值。 */
+function retryAfterMs(error: unknown): number {
+  if (!(error instanceof HttpError) || ![429, 503].includes(error.status) || !error.retryAfter) return 0;
+  const value = error.retryAfter.trim();
+  if (/^\d+$/.test(value)) return Number(value) * 1000;
+  const date = Date.parse(value);
+  return Number.isFinite(date) ? Math.max(0, date - Date.now()) : 0;
+}
+
 /** 使用指数退避执行异步操作，并仅重试明确标记为可重试的异常。 */
 export async function executeWithRetry<T>(operation: () => Promise<T>, options: RetryOptions): Promise<T> {
   if (!Number.isSafeInteger(options.attempts) || options.attempts < 0) {
@@ -56,7 +67,10 @@ export async function executeWithRetry<T>(operation: () => Promise<T>, options: 
         : error instanceof CoreError && error.retryable;
       if (!retryable || nextRetry > options.attempts) throw error;
 
-      const waitMs = options.delayMs * 2 ** retryNumber;
+      const minimum = retryAfterMs(error);
+      if (minimum > MAX_BACKOFF_MS) throw error;
+      const backoff = Math.min(MAX_BACKOFF_MS, options.delayMs * 2 ** Math.min(retryNumber, 31));
+      const waitMs = Math.max(minimum, backoff);
       options.onRetry?.(error, nextRetry, waitMs);
       await delay(waitMs, options.signal);
     }

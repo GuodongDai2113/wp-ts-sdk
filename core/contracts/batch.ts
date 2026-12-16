@@ -1,13 +1,27 @@
 import type { CoreError } from "../errors/base-error.js";
-import type { RestRequest, HttpMethod } from "./request.js";
+import type { RestRequest } from "./request.js";
 import type { RestResponse } from "./response.js";
 
+/** WordPress 原生批处理支持的写入方法。 */
+export type BatchHttpMethod = "POST" | "PUT" | "PATCH" | "DELETE";
+
+/** 子请求只携带独立的业务参数，传输选项由整批共享。 */
+export interface BatchSubrequest<TBody = Record<string, unknown>> extends Pick<
+  RestRequest<TBody>,
+  "path" | "query" | "headers" | "authenticated" | "body"
+> {
+  /** 由 WordPress 批处理协议限定的请求方法。 */
+  method: BatchHttpMethod;
+  /** 子请求仅支持 JSON 对象。 */
+  bodyFormat?: "json";
+}
+
 /** 单个批量请求项。 */
-export interface BatchRequestItem<TBody = unknown> {
+export interface BatchRequestItem<TBody = Record<string, unknown>> {
   /** 调用方用于关联结果的唯一标识。 */
   id: string;
   /** 子请求只支持 JSON 对象体；认证模式必须一致，超时等传输选项统一在 BatchOptions 配置。 */
-  request: RestRequest<TBody>;
+  request: BatchSubrequest<TBody>;
 }
 
 /** 成功批量请求项的执行结果。 */
@@ -38,6 +52,8 @@ export type BatchValidationMode = "normal" | "require-all-validate";
 
 /** WordPress 批量接口调用选项。 */
 export interface BatchOptions {
+  /** 与服务端配置一致的单批数量上限，默认为 25。 */
+  maxItems?: number;
   /** 子请求的统一验证模式。 */
   validation?: BatchValidationMode;
   /** 整个批量请求的超时时间，单位为毫秒。 */
@@ -53,7 +69,7 @@ export interface BatchOptions {
 /** 发送给 WordPress batch/v1 接口的单个子请求。 */
 export interface WordPressBatchSubrequest {
   /** 子请求使用的 HTTP 方法。 */
-  method: HttpMethod;
+  method: BatchHttpMethod;
   /** 相对于 wp-json 根目录的路径，包含已序列化的查询参数。 */
   path: string;
   /** 子请求携带的可选请求头。 */
@@ -75,7 +91,7 @@ export interface WordPressBatchSubresponse {
   /** 子响应的 HTTP 状态码。 */
   status: number;
   /** 子响应返回的请求头。 */
-  headers?: Readonly<Record<string, string | readonly string[]>>;
+  headers?: Readonly<Record<string, string | number | readonly string[]>>;
   /** 子响应返回的已解析数据。 */
   body?: unknown;
 }

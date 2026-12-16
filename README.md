@@ -4,10 +4,10 @@
 
 ## 快速开始
 
-使用 Node.js 22.14+ 和 npm。在源码目录运行 `npm ci` 和 `npm run build`。其他项目可用 `npm install ./jellydai-wp-ts-0.1.0.tgz` 安装发布包。
+使用 Node.js 22.14+ 和 npm。在源码目录运行 `npm ci` 和 `npm run build`。其他项目可用 `npm install ./jellydai-wp-ts-sdk-0.1.0.tgz` 安装发布包。
 
 ```ts
-import { WordPressClient, createWordPress } from "@jellydai/wp-ts";
+import { WordPressClient, createWordPress } from "@jellydai/wp-ts-sdk";
 
 const wp = createWordPress(new WordPressClient({ baseUrl: "https://example.com" }));
 const { items } = await wp.get_posts({ posts_per_page: 5 });

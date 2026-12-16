@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { WordPressClient, createWordPress } from "@jellydai/wp-ts";
+import { WordPressClient, createWordPress } from "@jellydai/wp-ts-sdk";
 
 /** 每个测试独立收集序列化后的请求，任何未声明的网络操作均被拒绝。 */
 function fixture(...responses) {

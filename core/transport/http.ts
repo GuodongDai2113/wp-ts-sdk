@@ -1,3 +1,4 @@
+import { redactUrl } from "../rest/url.js";
 import { CoreError } from "../errors/base-error.js";
 import { NetworkError } from "../errors/network-error.js";
 import { TimeoutError } from "../errors/timeout-error.js";
@@ -30,6 +31,7 @@ export class HttpTransport {
         headers: request.headers,
         body: request.body,
         redirect: "manual",
+        credentials: request.credentials,
         signal: timeout.signal,
         ...(request.body instanceof ReadableStream ? { duplex: "half" as const } : {}),
       };
@@ -43,7 +45,7 @@ export class HttpTransport {
       if (error instanceof CoreError) throw error;
       throw new NetworkError("Unable to complete the HTTP request.", {
         cause: error,
-        details: { method: request.method, url: request.url },
+        details: { method: request.method, url: redactUrl(request.url) },
       });
     } finally {
       timeout.dispose();

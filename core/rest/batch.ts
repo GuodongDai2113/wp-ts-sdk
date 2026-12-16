@@ -1,10 +1,12 @@
-import { normalizeRestPath, serializeQuery } from "./url.js";
+import { DEFAULT_BATCH_SIZE } from "../config/index.js";
+import { assertQuery, normalizeRestPath, serializeQuery, redactUrl } from "./url.js";
 import { parsePagination } from "./response.js";
 import { CoreError } from "../errors/base-error.js";
 import { HttpError } from "../errors/http-error.js";
 import { WordPressError } from "../errors/wordpress-error.js";
 import type {
   BatchOptions,
+  BatchSubrequest,
   BatchRequestItem,
   BatchResult,
   BatchResultItem,
@@ -14,8 +16,8 @@ import type {
   WordPressBatchSubresponse,
 } from "../contracts/batch.js";
 import type { RestRequest } from "../contracts/request.js";
-import type { RestResponse, WordPressErrorPayload } from "../contracts/response.js";
-import { hasHeader } from "../transport/headers.js";
+import { isWordPressErrorPayload } from "./error-parser.js";
+import type { RestResponse } from "../contracts/response.js";
 
 /** WordPress 原生批量接口相对于 wp-json 根目录的路径。 */
 export const WORDPRESS_BATCH_ENDPOINT = "batch/v1";
@@ -27,12 +29,6 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return prototype === Object.prototype || prototype === null;
 }
 
-/** 判断子响应数据是否为标准 WordPress 错误对象。 */
-function isWordPressErrorPayload(value: unknown): value is WordPressErrorPayload {
-  if (!isPlainObject(value)) return false;
-  return typeof value.code === "string" && typeof value.message === "string";
-}
-
 /** 将子请求体复制为可安全放入批量 JSON 载荷的普通对象。 */
 function normalizeBatchBody(body: unknown): Readonly<Record<string, unknown>> | undefined {
   if (body === undefined) return undefined;
@@ -41,7 +37,9 @@ function normalizeBatchBody(body: unknown): Readonly<Record<string, unknown>> | 
   }
 
   try {
-    return JSON.parse(JSON.stringify(body)) as Record<string, unknown>;
+    const parsed: unknown = JSON.parse(JSON.stringify(body));
+    if (!isPlainObject(parsed)) throw new TypeError("Expected JSON object.");
+    return parsed;
   } catch (error) {
     throw new TypeError("WordPress batch subrequest body must be JSON serializable.", { cause: error });
   }
@@ -58,26 +56,22 @@ function buildSubrequestPath(item: BatchRequestItem): string {
 /** 将单个通信请求转换为 WordPress batch/v1 子请求。 */
 function buildSubrequest(item: BatchRequestItem): WordPressBatchSubrequest {
   const { request } = item;
-  if (
-    request.signal ||
-    request.timeoutMs !== undefined ||
-    request.retryAttempts !== undefined ||
-    request.maxResponseBytes !== undefined ||
-    request.responseType !== undefined ||
-    request.bodyFormat === "raw"
-  ) {
-    throw new TypeError(
-      `Batch item ${item.id} cannot define signal, timeoutMs, or retryAttempts; configure them on BatchOptions.`,
-    );
-  }
-  if (request.headers && hasHeader(request.headers, "authorization")) {
-    throw new TypeError(`Batch item ${item.id} cannot define an Authorization header.`);
-  }
-  if ((request.method === "GET" || request.method === "HEAD") && request.body !== undefined) {
-    throw new TypeError(`Batch item ${item.id} ${request.method} request must not contain a body.`);
-  }
 
-  if (!["GET", "HEAD", "OPTIONS", "POST", "PUT", "PATCH", "DELETE"].includes(request.method))
+  for (const name of ["signal", "timeoutMs", "retryAttempts", "maxResponseBytes", "responseType"]) {
+    if (Object.hasOwn(request, name)) throw new TypeError("Unsupported batch subrequest option: " + name);
+  }
+  if (request.bodyFormat !== undefined && request.bodyFormat !== "json")
+    throw new TypeError("Batch subrequests require JSON.");
+  assertQuery(request.query, request.authenticated === false);
+  for (const key of Object.keys(request.headers ?? {})) {
+    const name = key.toLowerCase().replaceAll("_", "-");
+    if (
+      ["authorization", "x-http-method-override"].includes(name) ||
+      (request.authenticated === false && ["cookie", "x-wp-nonce"].includes(name))
+    )
+      throw new TypeError("Unsupported batch header: " + name);
+  }
+  if (!["POST", "PUT", "PATCH", "DELETE"].includes(request.method))
     throw new TypeError("Unsupported batch HTTP method.");
   const body = normalizeBatchBody(request.body);
   return {
@@ -104,6 +98,8 @@ export function createBatchRequest(
   options: BatchOptions = {},
 ): RestRequest<WordPressBatchRequestBody> {
   if (items.length === 0) throw new TypeError("WordPress batch request must contain at least one item.");
+  const maxItems = resolveBatchSize(options.maxItems);
+  if (items.length > maxItems) throw new RangeError("Batch exceeds maximum item count of " + maxItems);
   assertUniqueItemIds(items);
   if (options.retryAttempts !== undefined && options.retryAttempts !== 0)
     throw new TypeError("Batch requests cannot be retried automatically.");
@@ -123,6 +119,7 @@ export function createBatchRequest(
     method: "POST",
     path: WORDPRESS_BATCH_ENDPOINT,
     body,
+    bodyFormat: "json",
     authenticated,
     ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
     retryAttempts: 0,
@@ -135,12 +132,16 @@ export function createBatchRequest(
 function normalizeSubresponseHeaders(headers: WordPressBatchSubresponse["headers"]): Readonly<Record<string, string>> {
   const normalized: Record<string, string> = {};
   for (const [name, value] of Object.entries(headers ?? {})) {
-    if (typeof value !== "string" && (!Array.isArray(value) || value.some((entry) => typeof entry !== "string"))) {
+    if (
+      !Number.isFinite(value) &&
+      typeof value !== "string" &&
+      (!Array.isArray(value) || value.some((entry) => typeof entry !== "string"))
+    ) {
       throw new CoreError("Invalid batch response headers.", {
         code: "INVALID_BATCH_RESPONSE",
       });
     }
-    normalized[name.toLowerCase()] = typeof value === "string" ? value : value.join(", ");
+    normalized[name.toLowerCase()] = Array.isArray(value) ? value.join(", ") : String(value);
   }
   return Object.freeze(normalized);
 }
@@ -149,8 +150,11 @@ function normalizeSubresponseHeaders(headers: WordPressBatchSubresponse["headers
 function resolveSubresponseUrl(batchUrl: string, item: BatchRequestItem): string {
   try {
     const url = new URL(batchUrl);
-    url.pathname = url.pathname.replace(/\/batch\/v1\/?$/, buildSubrequestPath(item).split("?")[0]);
+    const path = buildSubrequestPath(item).split("?")[0];
+    const queryMode = url.searchParams.has("rest_route");
     url.search = serializeQuery(item.request.query);
+    if (queryMode) url.searchParams.set("rest_route", decodeURIComponent(path));
+    else url.pathname = url.pathname.replace(/\/batch\/v1\/?$/, () => path);
     return url.toString();
   } catch {
     return buildSubrequestPath(item);
@@ -165,13 +169,13 @@ function createSubresponseError(subresponse: WordPressBatchSubresponse, url: str
       responseBody: subresponse.body,
       wordpressCode: subresponse.body.code,
       wordpressData: subresponse.body.data,
-      details: { url },
+      details: { url: redactUrl(url) },
     });
   }
   return new HttpError(`Batch subrequest failed with status ${subresponse.status}.`, {
     status: subresponse.status,
     responseBody: subresponse.body,
-    details: { url },
+    details: { url: redactUrl(url) },
   });
 }
 
@@ -255,11 +259,16 @@ export function parseBatchResponse<TData = unknown>(
   };
 }
 
-/** WordPress batch/v1 默认支持的单批最大子请求数。 */
-const WORDPRESS_BATCH_SIZE = 25;
+/** 解析并校验站点允许的单批子请求数，未配置时使用 WordPress 默认值。 */
+function resolveBatchSize(value = DEFAULT_BATCH_SIZE): number {
+  if (!Number.isSafeInteger(value) || value < 1) throw new TypeError("Invalid batch item limit.");
+  return value;
+}
 
 /** 调用方根据站点和业务约束提供的批量请求字节上限。 */
 export interface BatchLimits {
+  /** 每块最多允许的请求数，默认为 WordPress 的 25 条。 */
+  maxItems?: number;
   /** 每个请求体允许的最大字节数。 */
   requestBytes: number;
   /** 所有请求体累计允许的最大字节数。 */
@@ -272,13 +281,14 @@ const encoder = new TextEncoder();
 const EMPTY_WORDPRESS_BATCH_PAYLOAD_BYTES = encoder.encode(JSON.stringify({ requests: [] })).byteLength;
 
 /** 同时按条目数和序列化字节数校验并切分 WordPress batch 子请求。 */
-export function chunkBatchEntries<TEntry extends { /** 待编码的子请求。 */ request: RestRequest }>(
+export function chunkBatchEntries<TEntry extends { /** 待编码的子请求。 */ request: BatchSubrequest }>(
   entries: readonly TEntry[],
   label: string,
   limits: BatchLimits,
 ): TEntry[][] {
   if (![limits.requestBytes, limits.totalBytes].every((size) => Number.isSafeInteger(size) && size > 0))
     throw new TypeError("Invalid batch limits.");
+  const maxItems = resolveBatchSize(limits.maxItems);
   const authenticated = entries[0]?.request.authenticated !== false;
   const chunks: TEntry[][] = [];
   let chunk: TEntry[] = [];
@@ -298,7 +308,7 @@ export function chunkBatchEntries<TEntry extends { /** 待编码的子请求。 
     }
 
     const additionBytes = requestBytes + (chunk.length === 0 ? 0 : 1);
-    if (chunk.length >= WORDPRESS_BATCH_SIZE || chunkBytes + additionBytes > limits.requestBytes) {
+    if (chunk.length >= maxItems || chunkBytes + additionBytes > limits.requestBytes) {
       chunks.push(chunk);
       totalPayloadBytes += chunkBytes;
       chunk = [];

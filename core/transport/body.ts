@@ -38,6 +38,11 @@ export function serializeRequestBody(
   if (format !== "json" && isNativeBody(value)) return { body: value, headers: initialHeaders };
   if (format === "raw") throw new TypeError("Raw body must be a native BodyInit value.");
 
+  if (format === "json" && hasHeader(initialHeaders, "content-type")) {
+    const media = new Headers(initialHeaders).get("content-type")?.split(";")[0].trim();
+    if (!media || !/^application\/(?:[\w.-]+\+)?json$/i.test(media))
+      throw new TypeError("JSON body requires a JSON Content-Type.");
+  }
   const headers = hasHeader(initialHeaders, "content-type")
     ? initialHeaders
     : mergeHeaders(initialHeaders, {

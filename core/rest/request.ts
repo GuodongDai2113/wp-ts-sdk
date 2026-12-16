@@ -6,7 +6,7 @@ import { parseResponse } from "./response.js";
 import type { AuthenticationConfig } from "../transport/authentication.js";
 import { applyAuthentication } from "../transport/authentication.js";
 import { hasHeader, mergeHeaders } from "../transport/headers.js";
-import { buildRequestUrl } from "./url.js";
+import { buildRequestUrl, assertQuery, type RestRouteOptions } from "./url.js";
 import { serializeRequestBody } from "../transport/body.js";
 
 /** 请求分发器的依赖配置。 */
@@ -35,7 +35,7 @@ export class RequestDispatcher {
     return executeWithRetry(
       async () =>
         this.transport.send(request, (response, signal) =>
-          parseResponse<TData>(response, request.maxResponseBytes, signal, request.responseType),
+          parseResponse<TData>(response, request.maxResponseBytes, signal, request.responseType, request.url),
         ),
       {
         attempts: request.retryAttempts,
@@ -50,6 +50,8 @@ export class RequestDispatcher {
 export interface RequestBuilderOptions {
   /** WordPress 站点根地址。 */
   baseUrl: string;
+  /** 已校验的站点 REST 路由配置。 */
+  route: RestRouteOptions;
   /** 可选认证配置。 */
   authentication?: AuthenticationConfig;
   /** 每个请求都会携带的默认请求头。 */
@@ -95,7 +97,14 @@ export function normalizeRequest<TBody>(
   assertInteger("Retry attempts", retryAttempts, 0);
   assertInteger("Response byte limit", maxResponseBytes, 1);
 
-  const initialHeaders = mergeHeaders(options.defaultHeaders, request.headers);
+  const anonymous = request.authenticated === false;
+  assertQuery(request.query, anonymous);
+  const initialHeaders = { ...mergeHeaders(options.defaultHeaders, request.headers) };
+  for (const name of Object.keys(initialHeaders)) {
+    const canonical = name.replaceAll("_", "-");
+    if (canonical === "x-http-method-override") throw new TypeError("HTTP method override is not supported.");
+    if (anonymous && (canonical === "cookie" || canonical === "x-wp-nonce")) delete initialHeaders[name];
+  }
   if (hasHeader(initialHeaders, "authorization")) {
     throw new TypeError("Authorization header must be configured on the WordPress REST client.");
   }
@@ -110,7 +119,8 @@ export function normalizeRequest<TBody>(
 
   return {
     method,
-    url: buildRequestUrl(options.baseUrl, request.path, request.query),
+    url: buildRequestUrl(options.baseUrl, request.path, request.query, options.route),
+    credentials: anonymous ? "omit" : undefined,
     headers,
     ...(serialized.body === undefined ? {} : { body: serialized.body }),
     timeoutMs,

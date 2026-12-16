@@ -1,6 +1,6 @@
 # 发布流程
 
-发布目标为 GitHub Releases。保留 `private: true`，不上传 npm registry。
+`@jellydai/wp-ts-sdk` 已配置为公开发布。现有工作流仅创建 GitHub Release。向 npm 发布时，使用有权管理 `@jellydai` 的账号，在核对包内容后单独运行 `npm publish --access public`。
 
 1. 首版使用已有的 `0.1.0`。后续按改动运行 `npm version patch --no-git-tag-version`，也可选择 `minor` 或 `major`。
 2. 将 [更新记录](../CHANGELOG.md) 中的待发布内容移入对应的 `## [x.y.z]` 标题下，同步 README 安装示例。
@@ -8,7 +8,7 @@
 4. 将版本变更合入 main。确认 CI 通过，在该提交上创建并推送与包版本相同的标签。
 
 ```sh
-git tag -a v0.1.0 -m "wp-ts 0.1.0"
+git tag -a v0.1.0 -m "wp-ts-sdk 0.1.0"
 git push origin v0.1.0
 ```
 

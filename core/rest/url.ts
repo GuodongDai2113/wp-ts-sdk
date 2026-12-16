@@ -37,21 +37,75 @@ export function normalizeBaseUrl(baseUrl: string): string {
   if (parsed.username || parsed.password) {
     throw new TypeError("WordPress base URL must not contain credentials.");
   }
-  if (parsed.search || parsed.hash) {
+  if (/[?#]/.test(parsed.href)) {
     throw new TypeError("WordPress base URL must not include a query string or fragment.");
   }
   parsed.pathname = parsed.pathname.replace(/\/+$/, "");
   return parsed.toString().replace(/\/$/, "");
 }
 
-/** 将站点地址、API 根路径、资源路径和查询参数组合成完整 URL。 */
-export function buildRequestUrl(baseUrl: string, path: string, query?: QueryParameters): string {
+/** 站点使用的固定链接模式及 REST 前缀。 */
+export interface RestRouteOptions {
+  /** 默认使用美化链接，index 模式保留 index.php，query 模式使用 rest_route。 */
+  mode?: "pretty" | "index" | "query";
+  /** 自定义 REST 路径前缀，默认为 wp-json，查询模式不使用前缀。 */
+  prefix?: string;
+}
+
+/** 检查站点路由配置并保存独立副本，避免请求期间发生改变。 */
+export function normalizeRoute(options: RestRouteOptions = {}): Readonly<RestRouteOptions> {
+  const mode = options.mode ?? "pretty";
+  if (!["pretty", "index", "query"].includes(mode)) throw new TypeError("Invalid REST route mode.");
+  if (mode === "query") {
+    if (options.prefix !== undefined) throw new TypeError("Query routes cannot use a prefix.");
+    return Object.freeze({ mode });
+  }
+  const prefix = normalizeRestPath(options.prefix ?? DEFAULT_API_ROOT).replace(/\/+$/, "");
+  if (!prefix) throw new TypeError("Empty REST prefix.");
+  return Object.freeze({ mode, prefix });
+}
+
+/** 按 PHP 对参数名的转换规则检查会改变路由、请求方法、身份或响应格式的保留参数。 */
+export function assertQuery(query?: QueryParameters, anonymous = false): void {
+  for (const key of Object.keys(query ?? {})) {
+    const name = key
+      .split(/[[\x00]/, 1)[0]
+      .replace(/^ +/, "")
+      .replace(/[ .]/g, "_");
+    if (["_method", "rest_route", "_envelope", "_jsonp"].includes(name) || (anonymous && name === "_wpnonce")) {
+      throw new TypeError("Reserved WordPress query parameter: " + name);
+    }
+  }
+}
+
+/** 将站点地址、路由模式、资源路径和查询参数组合成完整 URL。 */
+export function buildRequestUrl(
+  baseUrl: string,
+  path: string,
+  query: QueryParameters | undefined,
+  route: RestRouteOptions,
+): string {
   const normalizedPath = normalizeRestPath(path);
-  const root = `${normalizeBaseUrl(baseUrl)}${DEFAULT_API_ROOT}/`;
-  const url = new URL(normalizedPath ? `${root}${normalizedPath}` : root);
-  const queryString = serializeQuery(query);
-  if (queryString) url.search = queryString;
+  const base = normalizeBaseUrl(baseUrl);
+  const index = base.endsWith("/index.php") ? base : base + "/index.php";
+  const params = new URLSearchParams(serializeQuery(query));
+  if (route.mode === "query") {
+    params.set("rest_route", "/" + decodeURIComponent(normalizedPath));
+    return index + "?" + params;
+  }
+  const url = new URL((route.mode === "index" ? index : base) + "/" + route.prefix + "/" + normalizedPath);
+  url.search = params.toString();
   return url.toString();
+}
+
+/** 对异常上下文移除查询、片段和内嵌凭据，兼容相对重定向地址。 */
+export function redactUrl(value: string): string {
+  try {
+    const url = new URL(value);
+    return url.origin + url.pathname;
+  } catch {
+    return value.split(/[?#]/, 1)[0].replace(/^\/\/[^/]*@/, "//");
+  }
 }
 
 /** 校验相对 REST 路径，拒绝绝对地址、查询串和能够逃逸 API 根目录的路径段。 */

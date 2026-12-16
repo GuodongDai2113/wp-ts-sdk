@@ -5,7 +5,7 @@ import { promisify } from "node:util";
 import { mkdtemp, mkdir, readFile, readdir, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { WordPressClient, createAccountManager } from "@jellydai/wp-ts";
+import { WordPressClient, createAccountManager } from "@jellydai/wp-ts-sdk";
 import { account } from "./fixture.mjs";
 
 /** 每项测试独占临时目录，结束时只回收本次创建的目录。 */
@@ -135,7 +135,7 @@ async function verifyConnection(directory, expected) {
 }
 
 test("两个公开入口均不暴露存储器、凭据读取方法或旧查询工具", async () => {
-  for (const entry of ["@jellydai/wp-ts", "@jellydai/wp-ts/core"]) {
+  for (const entry of ["@jellydai/wp-ts-sdk", "@jellydai/wp-ts-sdk/core"]) {
     const api = await import(entry);
     for (const key of [
       "AccountStore",

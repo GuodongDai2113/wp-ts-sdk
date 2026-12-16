@@ -30,6 +30,8 @@ export interface NormalizedRequest {
   maxResponseBytes: number;
   /** 响应解析模式；默认依据内容类型解析 JSON、文本或二进制。 */
   responseType?: ResponseType;
+  /** 匿名请求禁止 Fetch 自动附带站点凭据。 */
+  credentials?: RequestCredentials;
   /** 外部取消信号。 */
   signal?: AbortSignal;
 }
@@ -60,7 +62,7 @@ export interface RestRequest<TBody = unknown> {
   bodyFormat?: "json" | "raw";
   /** 响应解析模式，默认依据内容类型；bytes 始终返回 Uint8Array。 */
   responseType?: ResponseType;
-  /** 是否携带认证信息，默认为 true。 */
+  /** 默认开启认证；关闭时过滤 Cookie 和 Nonce 请求头，并禁止查询参数传入 _wpnonce。 */
   authenticated?: boolean;
   /** 当前请求的超时时间，单位为毫秒。 */
   timeoutMs?: number;

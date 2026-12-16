@@ -8,6 +8,8 @@ export interface HttpErrorOptions extends CoreErrorOptions {
   statusText?: string;
   /** 已解析的响应体。 */
   responseBody?: unknown;
+  /** 服务端建议的重试时间，保留 Retry-After 原始值。 */
+  retryAfter?: string;
 }
 
 /** 收到非 2xx HTTP 响应时抛出的异常。 */
@@ -18,10 +20,12 @@ export class HttpError extends CoreError {
   readonly statusText?: string;
   /** 已解析的响应体。 */
   readonly responseBody?: unknown;
+  /** 服务端返回的等待秒数或 HTTP 日期。 */
+  readonly retryAfter?: string;
 
   /** 创建一个保留状态码与响应体的 HTTP 异常。 */
   constructor(message: string, options: HttpErrorOptions) {
-    const retryable = options.retryable ?? (options.status === 408 || options.status === 429 || options.status >= 500);
+    const retryable = options.retryable ?? [408, 429, 500, 502, 503, 504].includes(options.status);
     super(message, {
       ...options,
       code: options.code ?? "HTTP_ERROR",
@@ -30,5 +34,6 @@ export class HttpError extends CoreError {
     this.status = options.status;
     this.statusText = options.statusText;
     this.responseBody = options.responseBody;
+    this.retryAfter = options.retryAfter;
   }
 }
