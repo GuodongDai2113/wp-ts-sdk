@@ -12,7 +12,7 @@ export function assertPerPage(perPage: number | undefined): void {
   }
 }
 
-/** 校验可选 ID 白名单只包含互不重复的正整数。 */
+/** 校验可选 id 白名单只包含互不重复的正整数。 */
 export function assertUniquePositiveIds(ids: number[] | undefined, label: string): void {
   if (ids === undefined) {
     return;
@@ -25,9 +25,9 @@ export function assertUniquePositiveIds(ids: number[] | undefined, label: string
   }
 }
 
-/** 校验可清空 ID 是非负安全整数。 */
-export function assertOptionalNonNegativeId(id: number | undefined, label: string): void {
-  if (id !== undefined && (!Number.isSafeInteger(id) || id < 0)) {
+/** 校验可清空 id 是非负安全整数。 */
+export function assertOptionalNonNegativeId(id: unknown, label: string): asserts id is number | undefined {
+  if (id !== undefined && (typeof id !== "number" || !Number.isSafeInteger(id) || id < 0)) {
     throw new Error(`${label} must be a non-negative integer.`);
   }
 }

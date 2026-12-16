@@ -20,9 +20,9 @@ function categories() {
 
 test("层级分类偏移查询按需拼接相邻页，保留筛选和分页头", async () => {
   const { wp, calls } = categories();
-  const result = await wp.get_terms({ taxonomy: "category", offset: 1, number: "2", hide_empty: false });
+  const result = await wp.getTerms({ taxonomy: "category", offset: 1, perPage: 2, hideEmpty: false });
   assert.deepEqual(
-    result.items.map((t) => t.term_id),
+    result.items.map((t) => t.id),
     [2, 3],
   );
   assert.deepEqual(result.pagination, { total: 5, totalPages: 3 });
@@ -32,17 +32,17 @@ test("层级分类偏移查询按需拼接相邻页，保留筛选和分页头",
   );
   assert.ok(calls.every((q) => q.hide_empty === false));
   const target = wp.rest.resolve("taxonomy", "category");
-  assert.deepEqual((await wp.rest.list({ target, offset: 4, per_page: 2, _fields: "id" })).items, [{ id: 5 }]);
+  assert.deepEqual((await wp.rest.list({ target, offset: 4, perPage: 2, fields: "id" })).items, [{ id: 5 }]);
   assert.equal(calls.at(-1)._fields, "id");
-  assert.deepEqual((await wp.rest.list({ target, offset: 5, per_page: 2 })).items, []);
+  assert.deepEqual((await wp.rest.list({ target, offset: 5, perPage: 2 })).items, []);
   assert.deepEqual((await wp.rest.list({ target, offset: 3 })).items, [{ id: 4 }, { id: 5 }]);
 });
 
 test("层级分类遍历每个服务端页只读一次，提前退出不预取", async () => {
   const { wp, calls } = categories();
-  const data = await Array.fromAsync(wp.iterate_terms({ offset: 1, number: 2 }));
+  const data = await Array.fromAsync(wp.iterateTerms({ offset: 1, perPage: 2 }));
   assert.deepEqual(
-    data.map((t) => t.term_id),
+    data.map((t) => t.id),
     [2, 3, 4, 5],
   );
   assert.deepEqual(
@@ -51,7 +51,7 @@ test("层级分类遍历每个服务端页只读一次，提前退出不预取",
   );
   calls.length = 0;
   const target = wp.rest.resolve("taxonomy", "category");
-  for await (const row of wp.rest.iterate({ target, offset: 3, per_page: 2 })) {
+  for await (const row of wp.rest.iterate({ target, offset: 3, perPage: 2 })) {
     assert.equal(row.id, 4);
     break;
   }
@@ -72,7 +72,7 @@ test("页码与偏移遍历跳过连续空页，短页按窗口大小推进", as
     },
   });
   assert.deepEqual(
-    (await Array.fromAsync(wp.iterate_media({ per_page: 2 }))).map((x) => x.id),
+    (await Array.fromAsync(wp.iterateMedia({ perPage: 2 }))).map((x) => x.id),
     [2, 5],
   );
   assert.deepEqual(
@@ -81,7 +81,7 @@ test("页码与偏移遍历跳过连续空页，短页按窗口大小推进", as
   );
   calls.length = 0;
   assert.deepEqual(
-    (await Array.fromAsync(wp.iterate_posts({ offset: 0, posts_per_page: 2 }))).map((x) => x.ID),
+    (await Array.fromAsync(wp.iteratePosts({ offset: 0, perPage: 2 }))).map((x) => x.id),
     [2, 5],
   );
   assert.deepEqual(
@@ -104,7 +104,7 @@ test("批处理分块与传输共用站点上限，断网后不重放", async ()
     },
   });
   const entries = Array.from({ length: 53 }, () => ({
-    request: { path: "wp/v2/posts", method: "POST", body: { post_title: "测试" } },
+    request: { path: "wp/v2/posts", method: "POST", body: { title: "测试" } },
   }));
   const result = await executeWordPressBatch(client, entries, "测试", (body) => body.id === 1, {
     maxItems: 26,
@@ -114,7 +114,7 @@ test("批处理分块与传输共用站点上限，断网后不重放", async ()
   assert.deepEqual(calls, [26, 26]);
   assert.ok(result.slice(0, 26).every((x) => x.state === "succeeded"));
   assert.ok(result.slice(26, 52).every((x) => x.state === "unknown"));
-  assert.equal(result[52].state, "not_executed");
+  assert.equal(result[52].state, "notExecuted");
 });
 
 test("永久删除核对原始编号、确认标志与快照，异常时不重试", async () => {
@@ -131,12 +131,12 @@ test("永久删除核对原始编号、确认标志与快照，异常时不重�
       return { data: replies.shift() };
     },
   });
-  assert.equal((await wp.wp_delete_term(7)).previous.id, 7);
-  await assert.rejects(wp.wp_delete_post(7, "post", true), /not confirmed/);
-  await assert.rejects(wp.delete_page(7, true), /not confirmed/);
-  await assert.rejects(wp.delete_media(7, true), /not confirmed/);
-  await assert.rejects(wp.delete_page(7, "false"), /Invalid force/);
-  assert.equal((await wp.wp_delete_post(7)).status, "trash");
+  assert.equal((await wp.deleteTerm(7)).previous.id, 7);
+  await assert.rejects(wp.deletePost(7, "post", true), /not confirmed/);
+  await assert.rejects(wp.deletePage(7, true), /not confirmed/);
+  await assert.rejects(wp.deleteMedia(7, true), /not confirmed/);
+  await assert.rejects(wp.deletePage(7, "false"), /Invalid force/);
+  assert.equal((await wp.deletePost(7)).status, "trash");
   assert.equal(replies.length, 0);
 });
 
@@ -155,11 +155,11 @@ test("媒体类型和具体 MIME 按并集验证，拒绝未筛选结果与错�
       };
     },
   });
-  assert.equal((await wp.get_media_items({ media_type: "image", mime_type: "video/mp4" })).items.length, 2);
-  await assert.rejects(wp.get_media_items({ mime_type: "image/x-unknown" }), /MIME/);
-  assert.throws(() => wp.update_site_settings({ email: "bad" }), /email/);
-  assert.throws(() => wp.update_site_settings({ url: "file:///tmp" }), /url/);
-  assert.throws(() => wp.get_plugins({ stats: "active" }), /Unsupported/);
+  assert.equal((await wp.getMediaItems({ mediaType: "image", mimeType: "video/mp4" })).items.length, 2);
+  await assert.rejects(wp.getMediaItems({ mimeType: "image/x-unknown" }), /MIME/);
+  assert.throws(() => wp.updateSiteSettings({ email: "bad" }), /email/);
+  assert.throws(() => wp.updateSiteSettings({ url: "file:///tmp" }), /url/);
+  assert.throws(() => wp.getPlugins({ stats: "active" }), /Unsupported/);
   assert.equal(calls, 2);
 });
 
@@ -174,27 +174,27 @@ test("按当前分类关联和注册顺序解析资源，独立命名空间不�
         : { data: { id: 8, type: "book" } };
     },
   });
-  const genre = wp.register_taxonomy("genre", [], {
-    rest_base: "genres",
-    show_in_rest: true,
-    rest_namespace: "example/v1",
+  const genre = wp.registerTaxonomy("genre", [], {
+    restBase: "genres",
+    showInRest: true,
+    restNamespace: "example/v1",
     hierarchical: true,
   });
-  wp.register_taxonomy("region", "book", { show_in_rest: true });
-  wp.register_post_type("book", { show_in_rest: true, taxonomies: ["genre"], supports: ["post-formats"] });
-  assert.deepEqual(wp.get_object_taxonomies("book"), ["genre", "region"]);
+  wp.registerTaxonomy("region", "book", { showInRest: true });
+  wp.registerPostType("book", { showInRest: true, taxonomies: ["genre"], supports: ["post-formats"] });
+  assert.deepEqual(wp.getObjectTaxonomies("book"), ["genre", "region"]);
   assert.equal(
-    wp.rest.resources().some((x) => x.wpName === "genre"),
-    false,
+    wp.rest.resources().some((x) => x.slug === "genre"),
+    true,
   );
-  assert.throws(() => wp.rest.resolve("taxonomy", "genre"), /namespace/);
-  await wp.get_posts({ post_type: "book", tax_query: [{ taxonomy: "genre", terms: [2] }] });
+  assert.equal(wp.rest.getConfig(wp.rest.resolve("taxonomy", "genre")).namespace, "example/v1");
+  await wp.getPosts({ type: "book", taxQuery: [{ taxonomy: "genre", terms: [2] }] });
   assert.equal(calls[0].query["genres[terms]"], "2");
-  await wp.wp_insert_post({ post_type: "book", format: "aside", tax_input: { genre: [2] } });
+  await wp.createPost({ type: "book", format: "aside", taxonomies: { genre: [2] } });
   assert.deepEqual(calls[1].body, { format: "aside", genres: [2] });
-  genre.object_type = [];
-  assert.deepEqual(wp.get_object_taxonomies("book"), ["region"]);
-  await assert.rejects(wp.wp_insert_post({ post_type: "book", tax_input: { genre: [] } }), /Unsupported taxonomy/);
+  genre.types = [];
+  assert.deepEqual(wp.getObjectTaxonomies("book"), ["region"]);
+  await assert.rejects(wp.createPost({ type: "book", taxonomies: { genre: [] } }), /Unsupported taxonomy/);
   assert.equal(calls.length, 2);
 });
 
@@ -204,32 +204,42 @@ test("自定义路由不能覆盖专用控制器或原生字段，动态调整�
       assert.fail("不得发送请求");
     },
   });
-  const book = wp.register_post_type("book", { rest_base: "Media" });
-  book.show_in_rest = true;
+  const book = wp.registerPostType("book", { restBase: "Media" });
+  book.showInRest = true;
   assert.throws(() => wp.rest.resolve("post", "book"), /Duplicate/);
-  book.rest_base = "books";
+  book.restBase = "books";
   assert.equal(wp.rest.getConfig(wp.rest.resolve("post", "book")).route, "books");
-  const genre = wp.register_taxonomy("genre", "book", { show_in_rest: true, rest_base: "guid" });
+  const genre = wp.registerTaxonomy("genre", "book", { showInRest: true, restBase: "guid" });
   assert.throws(() => wp.rest.resolve("post", "book"), /reserved/);
-  genre.rest_base = "genres";
+  genre.restBase = "genres";
   assert.equal(wp.rest.getConfig(wp.rest.resolve("post", "book")).taxonomies.genre, "genres");
 });
 
-test("文章类型权限按单复数词根推导并保留显式覆盖", () => {
+test("注册表只保留 REST 所需字段，忽略旧版后台设置并独立保存关联和功能", () => {
   const wp = createWordPress({
+    /** 注册表解析完全在本地进行。 */
     async request() {
       assert.fail("不得发送请求");
     },
   });
-  const type = wp.register_post_type("story", {
-    capability_type: ["story", "stories"],
-    map_meta_cap: true,
-    capabilities: { edit_posts: "manage_stories" },
-  });
-  assert.equal(type.cap.edit_post, "edit_story");
-  assert.equal(type.cap.edit_private_posts, "edit_private_stories");
-  assert.equal(type.cap.create_posts, "manage_stories");
-  assert.equal(wp.get_post_type_object("page").cap.publish_posts, "publish_pages");
+  const legacy = { label: "故事", labels: {}, show_ui: true, rewrite: true, capabilities: {}, showInRest: true };
+  const supports = { "page-attributes": true };
+  const taxonomies = ["genre"];
+  const type = wp.registerPostType("story", { ...legacy, supports, taxonomies, restBase: "stories" });
+  supports["page-attributes"] = false;
+  taxonomies.length = 0;
+  const taxonomy = wp.registerTaxonomy("genre", [], { ...legacy, restBase: "genres", hierarchical: true });
+  const shared = ["slug", "hierarchical", "showInRest", "restBase", "restNamespace", "builtIn"];
+  for (const post of [type, wp.getPostType("page")])
+    assert.deepEqual(Object.keys(post).sort(), [...shared, "supports", "taxonomies"].sort());
+  for (const tax of [taxonomy, wp.getTaxonomy("category")])
+    assert.deepEqual(Object.keys(tax).sort(), [...shared, "types"].sort());
+  const config = wp.rest.getConfig(wp.rest.resolve("post", "story"));
+  assert.equal(config.route, "stories");
+  assert.equal(config.capabilities.menuOrder, true);
+  assert.equal(config.taxonomies.genre, "genres");
+  assert.deepEqual(taxonomy.types, ["story"]);
+  assert.equal(wp.rest.getConfig(wp.rest.resolve("taxonomy", "genre")).capabilities.hierarchical, true);
 });
 
 test("写入前固定目标和分类参数，拒绝错误编号和类型的成功响应", async () => {
@@ -245,17 +255,169 @@ test("写入前固定目标和分类参数，拒绝错误编号和类型的成�
   const input = {
     target: wp.rest.resolve("post", "post"),
     id: 7,
-    data: { post_category: [3], meta_input: { nested: { flag: true } } },
+    data: { categories: [3], meta: { nested: { flag: true } } },
   };
   const result = wp.rest.update(input);
   input.id = 8;
-  input.data.post_category.push(4);
-  input.data.meta_input.nested.flag = false;
+  input.data.categories.push(4);
+  input.data.meta.nested.flag = false;
   await result;
   assert.equal(calls[0].path, "wp/v2/posts/7");
   assert.deepEqual(calls[0].body, { categories: [3], meta: { nested: { flag: true } } });
-  await assert.rejects(wp.wp_update_post({ ID: 7, post_title: "x" }), /Unexpected resource/);
-  await assert.rejects(wp.wp_update_term({ term_id: 7, name: "x" }), /Unexpected resource/);
-  await assert.rejects(wp.wp_insert_post({ format: "invalid" }), /Invalid post format/);
+  await assert.rejects(wp.updatePost(7, { title: "x" }), /Unexpected resource/);
+  await assert.rejects(wp.updateTerm(7, { name: "x" }), /Unexpected resource/);
+  await assert.rejects(wp.createPost({ format: "invalid" }), /Invalid post format/);
   assert.equal(calls.length, 3);
+});
+
+test("读取校验编号和资源类型，同时允许按字段投影省略编号", async () => {
+  const replies = [{ id: 9 }, { id: 8, taxonomy: "post_tag" }, [{ id: 8, type: "page" }], {}, { slug: "demo" }];
+  const wp = createWordPress({
+    /** 按顺序提供编号错误、类型错误及字段裁剪后的响应。 */
+    async request() {
+      return { data: replies.shift(), pagination: { total: 1, totalPages: 1 } };
+    },
+  });
+  const target = wp.rest.resolve("post", "post");
+  await assert.rejects(wp.getPost(8), /Unexpected resource/);
+  await assert.rejects(wp.getTerm(8), /Unexpected resource/);
+  await assert.rejects(wp.getPosts(), /Unexpected resource/);
+  await assert.rejects(wp.getPostMeta(8), /Response id/);
+  assert.deepEqual(await wp.rest.get({ target, id: 8, fields: "slug" }), { slug: "demo" });
+});
+
+test("批处理预检后固定后续分块的路径、查询、请求体和上限", async () => {
+  const calls = [];
+  const client = new WordPressClient({
+    /** 使用本地响应记录实际发送的子请求。 */
+    baseUrl: "https://example.invalid",
+    /** 每次仅接收一项并返回成功结果。 */
+    async fetchImplementation(url, init) {
+      calls.push(JSON.parse(init.body).requests[0]);
+      return Response.json({ responses: [{ status: 201, body: { id: 8 } }] }, { status: 207 });
+    },
+  });
+  const entries = [1, 2].map((id) => ({
+    request: { method: "POST", path: "wp/v2/posts/" + id, query: { context: "edit" }, body: { meta: { key: id } } },
+  }));
+  const limits = { maxItems: 1, requestBytes: 500, totalBytes: 1000 };
+  const pending = executeWordPressBatch(client, entries, "文章", (body) => body.id === 8, limits);
+  entries[1].request.path = "wp/v2/posts/99";
+  entries[1].request.query.context = "view";
+  entries[1].request.body.meta.key = 99;
+  limits.maxItems = 0;
+  const result = await pending;
+  assert.equal(result[1].entry, entries[1]);
+  assert.equal(result[1].state, "succeeded");
+  assert.equal(calls[1].path, "/wp/v2/posts/2?context=edit");
+  assert.deepEqual(calls[1].body, { meta: { key: 2 } });
+});
+
+test("文章的内置与动态分类字段按请求开始时的映射往返", async () => {
+  const wp = createWordPress({
+    /** 切换后续请求使用的字段名，当前响应仍使用原来的字段。 */
+    async request({ body }) {
+      assert.deepEqual(body, { topics: [7], genres: [], tags: [3] });
+      wp.getTaxonomy("category").restBase = "changed";
+      return { data: { id: 1, ...body } };
+    },
+  });
+  wp.getTaxonomy("category").restBase = "topics";
+  wp.registerTaxonomy("genre", "post", { showInRest: true, restBase: "genres" });
+  const post = await wp.updatePost(1, { categories: [7], tags: [3], taxonomies: { genre: [] } });
+  assert.deepEqual(post.categories, [7]);
+  assert.deepEqual(post.tags, [3]);
+  assert.deepEqual(post.taxonomies, { category: [7], post_tag: [3], genre: [] });
+  assert.deepEqual(post.restFields.topics, [7]);
+});
+
+test("删除拒绝其他插件的回执和仍处于发布状态的文章", async () => {
+  const wp = createWordPress({
+    /** 模拟结构完整但没有确认目标操作的响应。 */
+    async request({ path }) {
+      return {
+        data: path.includes("plugins/") ? { deleted: true, previous: { plugin: "b/b" } } : { id: 1, status: "publish" },
+      };
+    },
+  });
+  await assert.rejects(wp.deletePlugin("a/a", true), /not confirmed/);
+  await assert.rejects(wp.deletePost(1), /trash/);
+  await assert.rejects(wp.deleteMedia(1), /trash/);
+});
+
+test("动态注册路由按完整命名空间判重并隔离内部索引", async () => {
+  const calls = [];
+  const wp = createWordPress({
+    /** 记录命名空间和集合名，返回与请求编号一致的对象。 */
+    async request({ path }) {
+      calls.push(path);
+      return { data: { id: 9 } };
+    },
+  });
+  assert.equal("getRestCandidates" in wp, false);
+  assert.equal("getRestCandidates" in wp.registry, false);
+  const book = wp.registerPostType("book", { showInRest: true, restNamespace: "lib/v1", restBase: "posts" });
+  const genre = wp.registerTaxonomy("genre", [], { showInRest: true, restNamespace: "tax/v1", restBase: "posts" });
+  await wp.getPost(9, "book");
+  await wp.getTerm(9, "genre");
+  await wp.getPost(9);
+  assert.deepEqual(calls, ["lib/v1/posts/9", "tax/v1/posts/9", "wp/v2/posts/9"]);
+  genre.restNamespace = "LIB/v1";
+  await assert.rejects(wp.getPost(9, "book"), /Duplicate REST route/);
+  genre.restNamespace = "tax/v1";
+  book.restNamespace = "wp/v2";
+  assert.throws(() => wp.rest.resolve("post", "book"), /Duplicate REST route/);
+  book.restNamespace = "books/../v1";
+  await assert.rejects(wp.getPost(9, "book"), /Invalid REST namespace/);
+  book.restNamespace = "books/v2";
+  await wp.getPost(9, "book");
+  assert.equal(calls[3], "books/v2/posts/9");
+});
+
+test("未确认回收状态时不能报告成功，也不会升级到永久删除", async () => {
+  const wp = createWordPress({
+    /** 仅返回编号，模拟服务端缺少回收状态。 */
+    async request({ query }) {
+      assert.equal(query.force, false);
+      return { data: { id: 3 } };
+    },
+  });
+  await assert.rejects(wp.deletePage(3), /trash/);
+  await assert.rejects(wp.deleteMedia(3), /trash/);
+});
+
+test("旧的更新签名、非普通对象及无效查询都在请求前被拒绝", async () => {
+  const wp = createWordPress({
+    /** 非法输入不应触发网络请求。 */
+    async request() {
+      assert.fail("不应发出请求");
+    },
+  });
+  await assert.rejects(wp.updatePost({ id: 1, title: "旧签名" }), /id and fields/);
+  await assert.rejects(wp.updateTerm({ id: 1, name: "旧签名" }), /id and fields/);
+  await assert.rejects(wp.updatePost(1, new Date()), /post data/);
+  await assert.rejects(wp.updateTerm(1, { meta: { field: new Map() } }), /Invalid JSON/);
+  await assert.rejects(wp.getTerms({ perPage: "2" }), /per page/);
+  await assert.rejects(wp.getTerms({ taxonomy: null }), /single/);
+  await assert.rejects(wp.getPosts({ type: ["post"] }), /single/);
+});
+
+test("自定义分类字段在创建、读取、分页和遍历中使用相同映射", async () => {
+  const wp = createWordPress({
+    /** 同时模拟单条结果和仅含一条记录的集合。 */
+    async request({ path, method, query }) {
+      const row = { id: 1, genres: [4] };
+      if (method === "POST" || path.endsWith("/1")) return { data: row };
+      assert.equal(query.genres, "4");
+      return { data: [row], pagination: { total: 1, totalPages: 1 } };
+    },
+  });
+  wp.registerTaxonomy("genre", "post", { restBase: "genres", showInRest: true });
+  const args = { taxQuery: [{ taxonomy: "genre", terms: ["4"] }] };
+  const created = await wp.createPost({ taxonomies: { genre: [4] } });
+  const single = await wp.getPost(1);
+  const { items } = await wp.getPosts(args);
+  const stream = await Array.fromAsync(wp.iteratePosts(args));
+  assert.equal(stream.length, 1);
+  for (const item of [created, single, ...items, ...stream]) assert.deepEqual(item.taxonomies.genre, [4]);
 });

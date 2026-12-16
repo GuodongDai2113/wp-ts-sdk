@@ -1,7 +1,37 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createAccountManager } from "@jellydai/wp-ts-sdk/accounts";
 import { WordPressClient } from "@jellydai/wp-ts-sdk/client";
 import { createWordPress } from "@jellydai/wp-ts-sdk/includes";
+
+test("账号客户端绑定后沿用原站点、认证与批处理能力", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "wp-ts-includes-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const accounts = createAccountManager({ directory });
+  const siteUrl = "https://example.invalid/blog";
+  await accounts.create({ name: "demo", siteUrl, username: "tester", appPassword: "dummy" });
+  const client = await accounts.createClient("demo", {
+    /** 校验站点子目录与账号认证，所有请求均在本地返回。 */
+    async fetchImplementation(url, init) {
+      assert.equal(new URL(url).pathname, "/blog/wp-json/wp/v2/posts/8");
+      assert.equal(
+        new Headers(init.headers).get("authorization"),
+        "Basic " + Buffer.from("tester:dummy").toString("base64"),
+      );
+      return Response.json({ id: 8, type: "post" });
+    },
+  });
+  const wp = createWordPress(client);
+  await accounts.update("demo", { name: "renamed" });
+  const bound = wp.extend(({ client }) => client);
+  assert.equal(bound, client);
+  assert.deepEqual(bound.toJSON(), { name: "demo", siteUrl });
+  assert.deepEqual(await bound.batch([]), { items: [], succeeded: 0, failed: 0 });
+  assert.equal((await wp.getPost(8)).id, 8);
+});
 
 test("通过公开入口查询自定义文章，正确转换路由、分页和实体", async () => {
   const client = new WordPressClient({
@@ -19,11 +49,11 @@ test("通过公开入口查询自定义文章，正确转换路由、分页和�
     },
   });
   const wp = createWordPress(client);
-  wp.register_post_type("product", { show_in_rest: true });
-  const result = await wp.get_posts({ post_type: "product", paged: 2, posts_per_page: 5 });
+  wp.registerPostType("product", { showInRest: true });
+  const result = await wp.getPosts({ type: "product", page: 2, perPage: 5 });
   assert.deepEqual(result.pagination, { total: 6, totalPages: 2 });
-  assert.equal(result.items[0].ID, 8);
-  assert.equal(result.items[0].post_title, "产品");
+  assert.equal(result.items[0].id, 8);
+  assert.equal(result.items[0].title, "产品");
 });
 
 test("网络故障时允许重试读取，默认只提交一次写入", async () => {
@@ -40,7 +70,7 @@ test("网络故障时允许重试读取，默认只提交一次写入", async ()
     },
   });
   const wp = createWordPress(client);
-  await assert.rejects(wp.get_post(1), /Unable to complete/);
-  await assert.rejects(wp.wp_insert_post({ post_title: "测试" }), /Unable to complete/);
+  await assert.rejects(wp.getPost(1), /Unable to complete/);
+  await assert.rejects(wp.createPost({ title: "测试" }), /Unable to complete/);
   assert.deepEqual(methods, ["GET", "GET", "POST"]);
 });

@@ -1,6 +1,11 @@
 {
   "name": "@jellydai/wp-ts-sdk",
-  "version": "0.1.0",
+  "version": "1.0.0",
+  "description": "面向 Node.js 的 WordPress REST API 客户端，支持多站点账号、内容管理和插件扩展。",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/GuodongDai2113/wp-ts-sdk.git"
+  },
   "private": false,
   "publishConfig": {
     "access": "public"
@@ -33,7 +38,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "tsc --noEmit",
-    "build": "tsc",
+    "build": "node scripts/clean.mjs && tsc",
+    "test:integration": "npm run build && node --test tests/integration/*.integration.mjs",
     "test:types": "tsc --noEmit --strict --module NodeNext --target ES2022 --types node tests/public-api.mts",
     "test": "npm run build && npm run test:types && node --test tests/*.test.mjs",
     "check": "npm run format:check && npm run lint && npm run typecheck",

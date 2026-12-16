@@ -1,0 +1,132 @@
+import type { BatchRequester, QueryParameters, BatchResult } from "../../../client/index.js";
+import { batchItemResponse, chunkBatchEntries } from "../../../client/internal.js";
+import type { BatchLimits, WordPressBatchSubresponse } from "../../../client/internal.js";
+import { isObject } from "../../shared/objects.js";
+
+export type { BatchLimits, WordPressBatchSubresponse };
+
+/** 发送给 WordPress batch/v1 的单个写入子请求。 */
+export interface WordPressBatchRequest {
+  /** 子请求使用的 HTTP 方法。 */
+  method: "POST" | "DELETE";
+  /** wp-json 根路径下的子请求路径。 */
+  path: string;
+  /** 独立查询参数，由 client 按统一规则编码。 */
+  query?: QueryParameters;
+  /** 已完成字段映射和校验的 REST 请求体。 */
+  body: Record<string, unknown>;
+}
+
+/** WordPress batch 子请求的规范化错误。 */
+export interface WordPressBatchError {
+  /** WordPress 错误码。 */
+  code: string;
+  /** 可供调用方展示的错误消息。 */
+  message: string;
+  /** 子请求 HTTP 状态码。 */
+  status: number;
+}
+
+/** 从 WordPress batch 子响应中提取稳定的错误码、消息和状态。 */
+export function normalizeWordPressBatchError(
+  response: WordPressBatchSubresponse,
+  fallbackMessage: string,
+): WordPressBatchError {
+  const body = isObject(response.body) ? response.body : {};
+  const code = typeof body.code === "string" ? body.code : "wordpress_batch_item_failed";
+  const message = typeof body.message === "string" ? body.message : fallbackMessage;
+  return {
+    code,
+    message,
+    status: response.status,
+  };
+}
+
+/** 判断 WordPress batch 子响应是否成功且包含对象形式的实体。 */
+function isSuccessfulWordPressBatchResponse(
+  response: WordPressBatchSubresponse,
+): response is WordPressBatchSubresponse & { /** 已校验的实体对象。 */ body: Record<string, unknown> } {
+  return response.status >= 200 && response.status < 300 && isObject(response.body);
+}
+
+/** 批处理条目已知的执行状态，未知与未执行不能计为失败或自动重试。 */
+export type BatchExecutionState = "succeeded" | "failed" | "unknown" | "notExecuted";
+
+/** 保留原始条目关联的批处理结果，不携带顶层网络错误中的敏感请求数据。 */
+export interface BatchExecutionOutcome<T> {
+  /** 原始输入与请求，用于生成稳定索引和 id 映射。 */
+  entry: T;
+  /** 当前条目执行状态。 */
+  state: BatchExecutionState;
+  /** 仅在收到结构完整的对应子响应时保留。 */
+  response?: WordPressBatchSubresponse;
+}
+
+/**
+ * 预检全部分块后顺序执行；传输失败或无法对应响应时保留先前结果，当前块标未知，后续不执行。
+ * 单个有效失败响应不会阻止后续块。不得重试任何块，避免重复创建。
+ */
+export async function executeWordPressBatch<T extends { request: WordPressBatchRequest }>(
+  client: BatchRequester,
+  entries: readonly T[],
+  label: string,
+  confirmsSuccess: (body: Record<string, unknown>, entry: T) => boolean,
+  limits: BatchLimits,
+): Promise<BatchExecutionOutcome<T>[]> {
+  // 只复制传输数据，结果和确认回调仍关联原始业务条目。
+  const snapshots = entries.map((entry) => ({ entry, request: structuredClone(entry.request) }));
+  const { maxItems } = limits;
+  const chunks = chunkBatchEntries(snapshots, label, limits);
+  const outcomes: BatchExecutionOutcome<T>[] = [];
+  let interrupted = false;
+  for (const chunk of chunks) {
+    if (interrupted) {
+      outcomes.push(...chunk.map(({ entry }) => ({ entry, state: "notExecuted" as const })));
+      continue;
+    }
+    let batch: BatchResult<Record<string, unknown>>;
+    const offset = outcomes.length;
+    try {
+      batch = await client.batch<Record<string, unknown>>(
+        chunk.map(({ request }, index) => ({ id: String(offset + index), request })),
+        { validation: "normal", retryAttempts: 0, maxItems },
+      );
+      if (
+        batch.items.length !== chunk.length ||
+        batch.items.some((item, index) => item.id !== String(offset + index))
+      ) {
+        throw new Error("Unmatched batch responses");
+      }
+    } catch {
+      outcomes.push(...chunk.map(({ entry }) => ({ entry, state: "unknown" as const })));
+      interrupted = true;
+      continue;
+    }
+    for (const [index, { entry }] of chunk.entries()) {
+      const item = batch.items[index];
+      const response = batchItemResponse(item);
+      if (response === null) {
+        outcomes.push({ entry, state: "notExecuted" });
+        continue;
+      }
+      let confirmed = false;
+      if (response && isSuccessfulWordPressBatchResponse(response)) {
+        try {
+          confirmed = confirmsSuccess(response.body, entry) === true;
+        } catch {
+          // 请求已经发送，业务确认异常不能当作服务端失败，也不能重放此块。
+          confirmed = false;
+        }
+      }
+      if (response && confirmed) {
+        outcomes.push({ entry, state: "succeeded", response });
+      } else if (response && response.status >= 400 && response.status <= 599) {
+        outcomes.push({ entry, state: "failed", response });
+      } else {
+        outcomes.push({ entry, state: "unknown" });
+        interrupted = true;
+      }
+    }
+  }
+  return outcomes;
+}

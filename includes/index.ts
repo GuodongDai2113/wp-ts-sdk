@@ -1,28 +1,7 @@
-/** 统一导出 WordPress 核心对象、注册配置与查询模型。 */
-export * from "./models/post.js";
-export * from "./registry/post-type.js";
-export * from "./models/post-query.js";
-export * from "./models/term.js";
-export * from "./registry/taxonomy.js";
-export * from "./models/term-query.js";
-export * from "./models/tax-query.js";
-export * from "./registry/object-type.js";
+/** 汇总各模块显式声明的公共接口。 */
+export { createWordPress, type WordPress, type WordPressExtension } from "./wordpress.js";
+export type { WordPressContext } from "./context.js";
+export * from "./models/index.js";
 export * from "./registry/index.js";
-export * from "./wordpress.js";
-export * from "./rest/entities.js";
-export type { PostQueryArgs, TermQueryArgs } from "./rest/read/query-adapter.js";
-export type {
-  PostWriteFields,
-  PostUpdateFields,
-  TermWriteFields,
-  TermUpdateFields,
-} from "./rest/write/write-fields.js";
-
-/** 站点 REST 操作与公共输入、输出类型。 */
-export * from "./rest/index.js";
-export * from "./resources/media.js";
-export * from "./resources/meta.js";
-export * from "./resources/software.js";
-export * from "./resources/site.js";
-export * from "./resources/menu.js";
-export type { ReadContext, CollectionArgs } from "./rest/endpoints.js";
+export * from "./controllers/index.js";
+export * from "./resources/index.js";
