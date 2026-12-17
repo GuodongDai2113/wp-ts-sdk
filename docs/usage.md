@@ -4,7 +4,7 @@ The SDK provides an ESM client for the WordPress REST API, local account managem
 
 ## Install the SDK
 
-Run `npm install @jellydai/wp-ts-sdk@1.0.1` in your application. If you downloaded the archive from GitHub Releases, run `npm install ./jellydai-wp-ts-sdk-1.0.1.tgz` instead. For JavaScript examples, use an `.mjs` file or set `"type": "module"` in `package.json`.
+Run `npm install @jellydai/wp-ts-sdk@1.0.2` in your application. If you downloaded the archive from GitHub Releases, run `npm install ./jellydai-wp-ts-sdk-1.0.2.tgz` instead. For JavaScript examples, use an `.mjs` file or set `"type": "module"` in `package.json`.
 
 ## Connect to a site
 

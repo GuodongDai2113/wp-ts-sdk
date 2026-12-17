@@ -1,6 +1,6 @@
 {
   "name": "@jellydai/wp-ts-sdk",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "license": "MIT",
   "description": "A WordPress REST API client for Node.js with TypeScript support, multi-site accounts, content management and plugin extensions.",
   "repository": {
