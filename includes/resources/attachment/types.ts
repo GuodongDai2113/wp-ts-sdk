@@ -35,6 +35,10 @@ export interface MediaText {
 
 /** 媒体响应保留站点追加字段和不同上下文中的原文、渲染值。 */
 export interface MediaItem extends Record<string, unknown> {
+  /** 附件的固定链接别名。 */
+  slug?: string;
+  /** 已通过 REST 公开的附件元数据。 */
+  meta?: Record<string, unknown>;
   /** 附件编号。 */
   id: number;
   /** 附件控制器返回的文章类型。 */
@@ -67,6 +71,10 @@ export interface MediaItem extends Record<string, unknown> {
 
 /** 媒体上传与编辑共用字段，空字符串表示清空。 */
 export interface MediaFields {
+  /** 附件的固定链接别名。 */
+  slug?: string;
+  /** 已通过 REST 公开的附件元数据。 */
+  meta?: Record<string, unknown>;
   /** 媒体标题。 */
   title?: string;
   /** 图片替代文本。 */

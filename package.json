@@ -1,8 +1,8 @@
 {
   "name": "@jellydai/wp-ts-sdk",
-  "version": "1.0.2",
+  "version": "2.0.0",
   "license": "MIT",
-  "description": "A WordPress REST API client for Node.js with TypeScript support, multi-site accounts, content management and plugin extensions.",
+  "description": "A WordPress REST API client for Node.js with TypeScript support, content management and plugin extensions.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/GuodongDai2113/wp-ts-sdk.git"
@@ -24,10 +24,6 @@
       "types": "./dist/client/index.d.ts",
       "import": "./dist/client/index.js"
     },
-    "./accounts": {
-      "types": "./dist/accounts/index.d.ts",
-      "import": "./dist/accounts/index.js"
-    },
     "./includes": {
       "types": "./dist/includes/index.d.ts",
       "import": "./dist/includes/index.js"
@@ -40,19 +36,15 @@
     "format:check": "prettier --check .",
     "typecheck": "tsc --noEmit",
     "build": "node scripts/clean.mjs && tsc",
-    "test:types": "tsc --noEmit --strict --module NodeNext --target ES2022 --types node tests/contracts.mts",
+    "test:types": "tsc --noEmit --strict --module NodeNext --target ES2022 --types node tests/contracts.mts tests/schema-contexts.mts",
     "test": "npm run build && npm run test:types && node --test --experimental-test-coverage --test-coverage-include=\"dist/**/*.js\" --test-coverage-lines=90 --test-coverage-branches=75 --test-coverage-functions=85 tests/*.test.mjs",
     "check": "npm run format:check && npm run lint && npm run typecheck",
     "verify": "npm run check && npm test",
     "release:prepare": "npm run verify && node scripts/release.mjs"
   },
-  "dependencies": {
-    "proper-lockfile": "^4.1.2"
-  },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/node": "^22.20.8",
-    "@types/proper-lockfile": "^4.1.4",
     "eslint": "^10.17.0",
     "globals": "^16.5.0",
     "prettier": "^3.10.3",

@@ -11,6 +11,7 @@ const sizeCodec = fieldCodec({ /** 图片地址。 */ sourceUrl: "source_url", /
 
 /** 为各专用资源定义实际开放的方法及字段，路由冲突检测也使用此清单。 */
 export const definitions = {
+  /** 用户资料、筛选条件和排序值使用不同的 REST 字段映射。 */
   users: {
     route: "users",
     methods: ["GET", "POST", "DELETE"],
@@ -21,8 +22,11 @@ export const definitions = {
       avatarUrls: "avatar_urls",
       extraCapabilities: "extra_capabilities",
     },
+    /** 筛选参数使用 REST 查询键，不能直接复用用户资料映射。 */
     queryFields: { hasPublishedPosts: "has_published_posts", searchColumns: "search_columns" },
+    /** 这里只转换 orderby 的值，保留 SDK 的驼峰命名接口。 */
     orderFields: { registeredDate: "registered_date", includeSlugs: "include_slugs" },
+    /** 即使站点扩展意外回传密码，也不能将其暴露给用户读取接口。 */
     decode(row) {
       assertPositiveId(row.id, "User id");
       delete row.password;
@@ -104,6 +108,8 @@ export const definitions = {
     /** 媒体上传、局部修改和图像操作使用的字段。 */
     writable: [
       "file",
+      "slug",
+      "meta",
       "title",
       "caption",
       "description",

@@ -1,3 +1,4 @@
+import { protectRoute } from "../../shared/route-fields.js";
 import type { RestRequester, RestRequest } from "../../../client/index.js";
 
 /** 接口相对站点 REST 根目录的定位和允许的请求方法。 */
@@ -36,6 +37,8 @@ export function bindRoute(client: RestRequester, { namespace = "wp/v2", route, m
   return function send<T>(options: Omit<RestRequest, "path">, suffix = "") {
     if (!allowed.has(options.method)) throw new TypeError("Unsupported controller method: " + options.method);
     if (suffix !== "") checkPath(suffix);
-    return client.request<T>({ ...options, path: suffix === "" ? base : base + "/" + suffix });
+    const path = suffix === "" ? base : base + "/" + suffix;
+    protectRoute(path, options.query, options.body);
+    return client.request<T>({ ...options, path });
   };
 }

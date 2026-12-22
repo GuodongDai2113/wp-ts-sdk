@@ -34,6 +34,8 @@ export interface MenuLocation {
 
 /** 经典菜单项可修改的属性。 */
 export interface MenuItemFields {
+  /** 站点公开的菜单项元数据。 */
+  meta?: Record<string, unknown>;
   /** 目标菜单编号，写入时为单个整数。 */
   menus?: number;
   /** 链接来源。 */

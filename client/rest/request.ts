@@ -1,3 +1,4 @@
+import { runRequest, type RequestHooks } from "../transport/lifecycle.js";
 import type { CommunicationOptions, NormalizedRequest, HttpMethod, RestRequest } from "../contracts/request.js";
 import { HttpTransport } from "../transport/http.js";
 import { executeWithRetry } from "../transport/retry.js";
@@ -11,6 +12,9 @@ import { serializeRequestBody } from "../transport/body.js";
 
 /** 请求分发器的依赖配置。 */
 export interface DispatcherOptions {
+  hooks?: RequestHooks;
+  signal?: AbortSignal;
+  totalTimeoutMs?: number;
   /** 执行单次网络请求的 HTTP 传输器。 */
   transport?: HttpTransport;
   /** 提供重试延迟等默认值的运行时配置。 */
@@ -24,24 +28,35 @@ export class RequestDispatcher {
   /** 提供重试延迟等默认值的运行时配置。 */
   private readonly communication: CommunicationOptions;
 
-  /** 创建具有传输和通信策略依赖的请求分发器。 */
-  constructor(options: DispatcherOptions) {
+  /** 未注入传输器时使用运行环境的 Fetch 实现。 */
+  constructor(private readonly options: DispatcherOptions) {
     this.transport = options.transport ?? new HttpTransport();
     this.communication = options.communication;
   }
 
-  /** 执行一个规范化请求，并返回解析后的统一响应。 */
+  /** 流式下载只发送一次，错误响应仍按标准 REST 异常处理。 */
+  download(request: NormalizedRequest, consume: (chunk: Uint8Array, signal?: AbortSignal) => Promise<void> | void) {
+    return runRequest(request, this.options, (request) =>
+      this.transport.send(request, (response, signal) =>
+        parseResponse<void>(response, request.maxResponseBytes, signal, "bytes", request.url, consume),
+      ),
+    );
+  }
+  /** 每次尝试都包含响应解析，使可重试的 HTTP 错误也能进入退避流程。 */
   async dispatch<TData = unknown>(request: NormalizedRequest): Promise<RestResponse<TData>> {
-    return executeWithRetry(
-      async () =>
-        this.transport.send(request, (response, signal) =>
-          parseResponse<TData>(response, request.maxResponseBytes, signal, request.responseType, request.url),
-        ),
-      {
-        attempts: request.retryAttempts,
-        delayMs: this.communication.retryDelayMs,
-        signal: request.signal,
-      },
+    return runRequest(request, this.options, (request, onRetry) =>
+      executeWithRetry(
+        async () =>
+          this.transport.send(request, (response, signal) =>
+            parseResponse<TData>(response, request.maxResponseBytes, signal, request.responseType, request.url),
+          ),
+        {
+          attempts: request.retryAttempts,
+          delayMs: this.communication.retryDelayMs,
+          signal: request.signal,
+          onRetry,
+        },
+      ),
     );
   }
 }
@@ -54,7 +69,7 @@ export interface RequestBuilderOptions {
   route: RestRouteOptions;
   /** 可选认证配置。 */
   authentication?: AuthenticationConfig;
-  /** 每个请求都会携带的默认请求头。 */
+  /** 请求级同名头可覆盖默认值，匿名请求还会移除 Cookie 和 WordPress Nonce。 */
   defaultHeaders: Readonly<Record<string, string>>;
   /** 客户端默认通信策略。 */
   communication: CommunicationOptions;
@@ -123,6 +138,7 @@ export function normalizeRequest<TBody>(
     credentials: anonymous ? "omit" : undefined,
     headers,
     ...(serialized.body === undefined ? {} : { body: serialized.body }),
+    totalTimeoutMs: request.totalTimeoutMs,
     timeoutMs,
     retryAttempts,
     maxResponseBytes,

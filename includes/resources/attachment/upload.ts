@@ -16,7 +16,9 @@ export function fields(input: MediaFields) {
     if (key === "post") {
       if (typeof value !== "number") throw new TypeError("Invalid post.");
       assertOptionalNonNegativeId(value, "Post");
-    } else if (!["title", "caption", "description", "altText"].includes(key) || typeof value !== "string")
+    } else if (key === "meta") {
+      if (!isPlainObject(value)) throw new TypeError("Invalid media metadata.");
+    } else if (!["slug", "title", "caption", "description", "altText"].includes(key) || typeof value !== "string")
       throw new TypeError("Invalid media field: " + key);
   }
   return values;
@@ -42,6 +44,25 @@ export function uploadBody(file: Blob, filename: string, input: MediaUploadField
     body.set(key, String(value));
   }
   body.set("file", file, filename);
-  for (const [key, value] of Object.entries(codec.encode(fields(metadata)))) body.set(key, String(value));
+  for (const [key, value] of Object.entries(codec.encode(fields(metadata)))) {
+    if (key !== "meta") {
+      body.set(key, String(value));
+      continue;
+    }
+    /** 以 PHP 表单键提交嵌套元数据，拒绝无法无损表达的空值。 */
+    function append(name: string, item: unknown, depth: number) {
+      if (depth > 32) throw new TypeError("Media metadata is too deeply nested.");
+      if (Array.isArray(item) || isPlainObject(item)) {
+        const entries = Object.entries(item);
+        if (!entries.length) throw new TypeError("Empty metadata containers cannot be uploaded.");
+        for (const [field, v] of entries) {
+          if (!field || /[[\]]/.test(field)) throw new TypeError("Invalid media metadata key.");
+          append(name + "[" + field + "]", v, depth + 1);
+        }
+      } else if (["boolean", "string", "number"].includes(typeof item)) body.set(name, String(item));
+      else throw new TypeError("Invalid media metadata value.");
+    }
+    append("meta", value, 0);
+  }
   return body;
 }

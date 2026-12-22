@@ -5,3 +5,5 @@ coverage/
 *.log
 release/
 *.tgz
+.agents/
+AGENTS.md

@@ -52,6 +52,7 @@ test("batch rejects incompatible items and ambiguous responses", async () => {
 test("uncertain confirmation stops later chunks but retains known outcomes", async () => {
   const { client, calls } = offline([{ responses: [success, failure, success] }]);
   const limits = { maxItems: 3, requestBytes: 1000, totalBytes: 2000 };
+  /** 模拟首项确认回调抛错，检查同一批次的其他结果是否仍可用。 */
   const run = (opts) =>
     executeWordPressBatch(
       client,

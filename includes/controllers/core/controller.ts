@@ -63,7 +63,8 @@ export function createController(client: RestRequester, definition: ControllerDe
     const allowed = raw ? formFields : writable;
     if (allowed) {
       for (const key of raw ? body.keys() : Object.keys(body))
-        if (!allowed.has(key)) throw new TypeError("Unsupported write field: " + key);
+        if (!allowed.has(key) && !(raw && allowed.has("meta") && /^meta(?:\[[^[\]]+\])+$/.test(key)))
+          throw new TypeError("Unsupported write field: " + key);
     }
     const payload = raw ? body : compactObject(bodyCodec.encode(body));
     if (!raw && !Object.keys(payload).length) throw new TypeError("Empty update.");

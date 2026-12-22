@@ -64,6 +64,7 @@ export interface BatchOptions {
   maxResponseBytes?: number;
   /** 用于取消整个批量请求的外部信号。 */
   signal?: AbortSignal;
+  /** 包含重试等待的批次总时限，单位毫秒。 */ totalTimeoutMs?: number;
 }
 
 /** 发送给 WordPress batch/v1 接口的单个子请求。 */

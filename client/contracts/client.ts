@@ -2,7 +2,7 @@ import type { RestRequest } from "./request.js";
 import type { RestResponse } from "./response.js";
 import type { BatchOptions, BatchRequestItem, BatchResult } from "./batch.js";
 
-/** 站点对象读写所需的最小通信能力，无需本地账号或客户端内部状态。 */
+/** 站点对象读写所需的最小通信能力，不依赖客户端内部状态。 */
 export interface RestRequester {
   /** 发送一次请求并返回带分页信息的统一响应。 */
   request<TData = unknown, TBody = unknown>(request: RestRequest<TBody>): Promise<RestResponse<TData>>;

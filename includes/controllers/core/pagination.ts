@@ -2,7 +2,7 @@ import { checkPagination } from "../../shared/query.js";
 import { assertPositiveId } from "../../shared/validation.js";
 import type { ListResult } from "./response.js";
 
-/** 按需加载集合，页码模式以首次返回的总页数为上限，偏移模式按请求窗口推进，权限过滤后的空页不代表遍历结束。 */
+/** 遍历上限只随服务端报告的总页数或总条数缩小，避免集合增长导致遍历无法结束。权限过滤可能产生空页，因此偏移量按请求窗口推进。 */
 export async function* iterateCollection<T>(
   read: (page: number | undefined, offset: number | undefined) => Promise<ListResult<T>>,
   page = 1,

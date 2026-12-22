@@ -1,3 +1,4 @@
+import type { RequestHooks } from "./transport/lifecycle.js";
 import type { RestRequester, BatchRequester } from "./contracts/client.js";
 import {
   DEFAULT_REQUEST_TIMEOUT_MS,
@@ -26,6 +27,9 @@ import { RequestDispatcher, normalizeRequest, type RequestBuilderOptions } from 
 export interface WordPressClientOptions {
   /** 可选的客户端名称，用于区分连接实例。 */
   name?: string;
+  /** 取消该客户端的全部调用，包括后续请求。 */ signal?: AbortSignal;
+  /** 包含退避的总时限，单位毫秒。 */ totalTimeoutMs?: number;
+  /** 每次逻辑请求的观察回调。 */ hooks?: RequestHooks;
   /** WordPress 站点根地址。 */
   baseUrl: string;
   /** 客户端统一管理的认证配置。 */
@@ -49,8 +53,8 @@ export class WordPressClient implements RestRequester, BatchRequester {
   /** 当前客户端实际请求的规范化站点根地址。 */
   readonly siteUrl: string;
 
-  /** 对外序列化仅返回客户身份摘要，不包含认证信息。 */
-  toJSON(): { name: string | undefined; siteUrl: string } {
+  /** JSON 序列化只公开实例名称与站点地址，避免将认证配置写入日志。 */
+  toJSON(): { /** 连接标识。 */ name: string | undefined; /** 站点根地址。 */ siteUrl: string } {
     return { name: this.name, siteUrl: this.siteUrl };
   }
 
@@ -58,11 +62,18 @@ export class WordPressClient implements RestRequester, BatchRequester {
   readonly #requestOptions: RequestBuilderOptions;
   /** 负责发送、解析和重试请求的分发器。 */
   readonly #dispatcher: RequestDispatcher;
-  /** 创建配置完整的 WordPress 通信客户端。 */
+  /** 在首次请求前校验站点、认证和通信配置，并保存独立的配置副本。 */
   constructor(options: WordPressClientOptions) {
     if (options.name !== undefined && (typeof options.name !== "string" || !options.name.trim())) {
       throw new TypeError("Client name must be a non-blank string.");
     }
+    if (
+      options.totalTimeoutMs !== undefined &&
+      (!Number.isSafeInteger(options.totalTimeoutMs) ||
+        options.totalTimeoutMs < 1 ||
+        options.totalTimeoutMs > MAX_TIMER_MS)
+    )
+      throw new TypeError("Invalid total request timeout.");
     this.name = options.name?.trim();
     this.siteUrl = normalizeBaseUrl(options.baseUrl);
     createAuthenticationHeaders(options.authentication);
@@ -81,16 +92,31 @@ export class WordPressClient implements RestRequester, BatchRequester {
     };
     this.#dispatcher = new RequestDispatcher({
       communication,
+      hooks: { ...options.hooks },
+      signal: options.signal,
+      totalTimeoutMs: options.totalTimeoutMs,
       transport: new HttpTransport(options.fetchImplementation),
     });
   }
 
-  /** 执行单个通信请求。 */
+  /** 按客户端配置补全相对路径和认证信息。TData 描述预期数据结构，不执行运行时结构校验。 */
   async request<TData = unknown, TBody = unknown>(request: RestRequest<TBody>): Promise<RestResponse<TData>> {
     return this.#dispatcher.dispatch<TData>(normalizeRequest(request, this.#requestOptions));
   }
 
-  /** 通过 WordPress batch/v1 接口在一次 HTTP 请求中执行一组子请求。 */
+  /** 逐块下载 REST 资源，等待每次写入完成并禁用重试，避免重复写入已消费的数据。 */
+  async download(
+    request: Omit<RestRequest, "method" | "body" | "bodyFormat" | "retryAttempts" | "responseType">,
+    consume: (chunk: Uint8Array, signal?: AbortSignal) => Promise<void> | void,
+  ) {
+    if (typeof consume !== "function") throw new TypeError("Missing download consumer.");
+    const normalized = normalizeRequest(
+      { ...request, method: "GET", body: undefined, retryAttempts: 0 },
+      this.#requestOptions,
+    );
+    return this.#dispatcher.download(normalized, consume);
+  }
+  /** 空批次直接返回零计数。非空批次通过 batch/v1 提交，调用方需逐项检查结果。 */
   async batch<TData = unknown>(
     items: readonly BatchRequestItem[],
     options: BatchOptions = {},

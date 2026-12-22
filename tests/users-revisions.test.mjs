@@ -11,9 +11,12 @@ const user = {
   avatar_urls: { 48: "avatar" },
   extra_capabilities: { custom_cap: true },
 };
+/** 模拟永久删除回执，保留删除前的快照以校验目标编号。 */
 const receipt = (previous) => ({ deleted: true, previous });
+/** 每次生成独立的拒绝响应，避免重复读取已消费的响应体。 */
 const denied = () =>
   Response.json({ code: "rest_forbidden", message: "Denied", data: { status: 403 } }, { status: 403 });
+/** 去掉测试站点的子目录和命名空间，只比较资源路径。 */
 const route = (call) => call.url.pathname.split("/wp/v2/")[1];
 
 test("users filter, translate and snapshot query parameters, then iterate pages", async () => {

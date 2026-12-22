@@ -132,12 +132,12 @@ export function createAttachmentApi({ rest }: WordPressContext) {
     async getAttachmentMetadata(source: number | Post): Promise<MediaDetails | false> {
       return (await attachmentFields(source)).mediaDetails ?? false;
     },
-    /** 兼容原有媒体列表，复用附件文章的原始响应。 */
+    /** 保留附件列表的分页统计，每项仅返回 restFields。 */
     async getMediaItems(args: MediaQuery = {}) {
       const { items, pagination } = await getAttachments(args);
       return { items: items.map((post) => post.restFields), pagination };
     },
-    /** 兼容媒体遍历接口，仅返回每条附件文章的原始字段。 */
+    /** 沿用附件的分页规则，逐项返回媒体 REST 字段。 */
     iterateMedia(args: MediaQuery = {}) {
       const posts = iterateAttachments(args);
       /** 复用创建迭代器时固定的查询条件，按需提取原始字段。 */
@@ -146,7 +146,7 @@ export function createAttachmentApi({ rest }: WordPressContext) {
       }
       return rows();
     },
-    /** 兼容媒体读取接口，从附件文章提取原始响应。 */
+    /** 仅返回指定上下文中可见的附件 REST 字段。 */
     async getMedia(id: number, context?: "view" | "edit") {
       return (await getAttachment(id, context)).restFields;
     },

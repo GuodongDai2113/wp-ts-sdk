@@ -113,6 +113,7 @@ test("redirects, WP errors, transport failures and timeout remain distinct", asy
 });
 
 test("retry transient reads once and never replay writes by default", async () => {
+  /** 每次生成可独立读取的 503 响应，零秒退避让测试无需等待。 */
   const busy = () => new Response("busy", { status: 503, headers: { "retry-after": "0" } });
   const { client, calls } = offline([busy(), [7], busy()], { communication: { retryAttempts: 1, retryDelayMs: 0 } });
   assert.deepEqual((await client.request(read)).data, [7]);

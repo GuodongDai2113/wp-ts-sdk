@@ -6,7 +6,7 @@ export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD" | 
 /** 查询参数允许使用的基本值。 */
 export type QueryPrimitive = string | number | boolean | null | undefined;
 
-/** 查询参数既可以是单值，也可以是同类值数组。 */
+/** 数组元素按顺序写入带 [] 后缀的同名参数，空数组不生成查询项。 */
 export type QueryValue = QueryPrimitive | readonly QueryPrimitive[];
 
 /** 通用查询参数集合。 */
@@ -20,7 +20,7 @@ export interface NormalizedRequest {
   url: string;
   /** 已合并的请求头。 */
   headers: Readonly<Record<string, string>>;
-  /** 已序列化的请求体。 */
+  /** 可直接交给 Fetch 的请求体。流式请求体只能发送一次。 */
   body?: BodyInit;
   /** 请求超时时间，单位为毫秒。 */
   timeoutMs: number;
@@ -34,6 +34,7 @@ export interface NormalizedRequest {
   credentials?: RequestCredentials;
   /** 外部取消信号。 */
   signal?: AbortSignal;
+  /** 包含重试等待的总时限，单位毫秒。 */ totalTimeoutMs?: number;
 }
 
 /** 客户端默认通信策略；所有值均由构造参数提供，不读取进程环境。 */
@@ -64,7 +65,7 @@ export interface RestRequest<TBody = unknown> {
   responseType?: ResponseType;
   /** 默认开启认证；关闭时过滤 Cookie 和 Nonce 请求头，并禁止查询参数传入 _wpnonce。 */
   authenticated?: boolean;
-  /** 当前请求的超时时间，单位为毫秒。 */
+  /** 覆盖单次尝试的超时毫秒数，包含响应体读取，不包含重试间的等待。 */
   timeoutMs?: number;
   /** 当前请求允许的重试次数，不包含首次请求；写入默认零次，显式开启需调用方保证重放安全。 */
   retryAttempts?: number;
@@ -72,4 +73,5 @@ export interface RestRequest<TBody = unknown> {
   maxResponseBytes?: number;
   /** 外部取消信号。 */
   signal?: AbortSignal;
+  /** 包含重试等待的总时限，单位毫秒。 */ totalTimeoutMs?: number;
 }

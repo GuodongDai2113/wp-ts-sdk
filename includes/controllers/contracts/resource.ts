@@ -73,15 +73,15 @@ export interface ResourceEntity {
   /** 实体 id。 */
   id?: number;
   /** 内容资源标题对象。 */
-  title?: { raw?: string; rendered?: string };
+  title?: { /** 编辑上下文中的原文。 */ raw?: string; /** 供展示的渲染结果，可能包含 HTML。 */ rendered?: string };
   /** 资源 slug。 */
   slug?: string;
   /** 内容资源状态。 */
   status?: string;
   /** 内容资源摘要对象。 */
-  excerpt?: { raw?: string; rendered?: string };
+  excerpt?: { /** 编辑上下文中的原文。 */ raw?: string; /** 供展示的渲染结果，可能包含 HTML。 */ rendered?: string };
   /** 内容资源正文对象。 */
-  content?: { raw?: string; rendered?: string };
+  content?: { /** 编辑上下文中的原文。 */ raw?: string; /** 供展示的渲染结果，可能包含 HTML。 */ rendered?: string };
 
   /** 文章分类 id。 */
   categories?: number[];

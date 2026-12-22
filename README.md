@@ -7,7 +7,7 @@
 Use Node.js 22.14 or later in an ESM project.
 
 ```sh
-npm install @jellydai/wp-ts-sdk@1.0.2
+npm install @jellydai/wp-ts-sdk@2.0.0
 ```
 
 ## Read recent posts
@@ -26,7 +26,25 @@ console.log(
 );
 ```
 
-Use `createAccountManager()` to manage accounts across sites. Map custom post types and taxonomies with `registerPostType()` and `registerTaxonomy()`. For plugins with their own endpoints, use `wp.rest.controller()`. Extensions can reuse the current client through `wp.extend()`.
+For authenticated requests, pass an application password or bearer token through the client's `authentication` option. Create a separate client for each site and identity. See the [authentication example](docs/usage.md#connect-to-a-site).
+
+Map custom post types and taxonomies with `registerPostType()` and `registerTaxonomy()`. For plugins with their own endpoints, use `wp.rest.controller()`. Extensions can reuse the current client through `wp.extend()`.
+
+## Native WordPress endpoints
+
+Paged resources support `iterate()` and `all()`. Set `maxItems` to override the 10,000-item limit. See the [usage guide](docs/usage.md) for cancellation, total request timeouts and request events.
+
+Use `wp.native` for WordPress field names, response headers and endpoints such as comments, cross-resource search, templates and application passwords.
+
+```ts
+const { data, pagination } = await wp.native.comments.list({
+  post: 42,
+  per_page: 10,
+  _fields: ["id", "author_name", "content"],
+});
+```
+
+See the [native endpoint guide](docs/native.md) for site discovery, versioned resources, editor APIs and streaming downloads.
 
 ## Development
 
@@ -35,6 +53,6 @@ npm ci
 npm run verify
 ```
 
-Verification checks formatting, lint rules and types, rebuilds the SDK, then runs the public API type checks and offline tests. The [usage guide](docs/usage.md) explains how to run the local WordPress integration tests separately.
+Verification checks formatting, lint rules and types, rebuilds the SDK, then runs the public API type checks and offline tests. See the [usage guide](docs/usage.md) for configuration and the [site verification guide](docs/native.md#verify-a-site) for live checks.
 
 [Usage guide](docs/usage.md) · [Release process](docs/release.md) · [MIT license](LICENSE)

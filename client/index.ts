@@ -1,3 +1,4 @@
+export type { RequestHooks, RequestEvent } from "./transport/lifecycle.js";
 /** WordPress 客户端及初始化配置。 */
 export { WordPressClient, type WordPressClientOptions } from "./client.js";
 export type { AuthenticationConfig } from "./transport/authentication.js";

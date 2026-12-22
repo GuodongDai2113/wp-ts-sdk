@@ -58,7 +58,7 @@ function buildSubrequestPath(item: BatchRequestItem): string {
 function buildSubrequest(item: BatchRequestItem): WordPressBatchSubrequest {
   const { request } = item;
 
-  for (const name of ["signal", "timeoutMs", "retryAttempts", "maxResponseBytes", "responseType"]) {
+  for (const name of ["totalTimeoutMs", "signal", "timeoutMs", "retryAttempts", "maxResponseBytes", "responseType"]) {
     if (Object.hasOwn(request, name)) throw new TypeError("Unsupported batch subrequest option: " + name);
   }
   if (request.bodyFormat !== undefined && request.bodyFormat !== "json")
@@ -125,6 +125,7 @@ export function createBatchRequest(
     ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
     retryAttempts: 0,
     ...(options.maxResponseBytes === undefined ? {} : { maxResponseBytes: options.maxResponseBytes }),
+    totalTimeoutMs: options.totalTimeoutMs,
     ...(options.signal ? { signal: options.signal } : {}),
   };
 }

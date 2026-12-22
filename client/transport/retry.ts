@@ -10,9 +10,9 @@ export interface RetryOptions {
   delayMs: number;
   /** 可选取消信号。 */
   signal?: AbortSignal;
-  /** 判断指定异常与重试序号是否仍应重试。 */
+  /** 提供此回调时，以其结果替代默认的 ClientError.retryable 判断。首次重试的序号为 1。 */
   shouldRetry?: (error: unknown, retryNumber: number) => boolean;
-  /** 每次准备重试时收到通知。 */
+  /** 在等待前通知调用方，delayMs 已计入服务端要求的最短等待时间。 */
   onRetry?: (error: unknown, retryNumber: number, delayMs: number) => void;
 }
 
@@ -22,9 +22,9 @@ function delay(durationMs: number, signal?: AbortSignal): Promise<void> {
   if (signal?.aborted) return Promise.reject(signal.reason);
 
   return new Promise((resolve, reject) => {
-    /** 清理计时器和取消监听器。 */
+    /** 等待结束后解除监听，避免同一信号在多次重试间累积回调。 */
     const cleanup = (): void => signal?.removeEventListener("abort", handleAbort);
-    /** 在等待期间收到取消信号时拒绝当前 Promise。 */
+    /** 取消时立即停止计时，并将调用方的取消原因传回上层。 */
     const handleAbort = (): void => {
       clearTimeout(timer);
       cleanup();
@@ -38,7 +38,7 @@ function delay(durationMs: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
-/** 解析限流和服务暂不可用响应中的最短等待时间，忽略无效值。 */
+/** 仅对 429 和 503 解析 Retry-After。秒数和 HTTP 日期均换算为剩余毫秒数。 */
 function retryAfterMs(error: unknown): number {
   if (!(error instanceof HttpError) || ![429, 503].includes(error.status) || !error.retryAfter) return 0;
   const value = error.retryAfter.trim();
@@ -47,7 +47,7 @@ function retryAfterMs(error: unknown): number {
   return Number.isFinite(date) ? Math.max(0, date - Date.now()) : 0;
 }
 
-/** 使用指数退避执行异步操作，并仅重试明确标记为可重试的异常。 */
+/** 按指数退避重试。默认仅重试标为可重试的客户端异常，次数耗尽时抛出最后一次异常。 */
 export async function executeWithRetry<T>(operation: () => Promise<T>, options: RetryOptions): Promise<T> {
   if (!Number.isSafeInteger(options.attempts) || options.attempts < 0) {
     throw new TypeError("Retry attempts must be a non-negative integer.");
@@ -68,6 +68,7 @@ export async function executeWithRetry<T>(operation: () => Promise<T>, options: 
       if (!retryable || nextRetry > options.attempts) throw error;
 
       const minimum = retryAfterMs(error);
+      // 截短 Retry-After 会提前重发请求，因此等待时间超出上限时直接返回原错误。
       if (minimum > MAX_BACKOFF_MS) throw error;
       const backoff = Math.min(MAX_BACKOFF_MS, options.delayMs * 2 ** Math.min(retryNumber, 31));
       const waitMs = Math.max(minimum, backoff);

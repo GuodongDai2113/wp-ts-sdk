@@ -14,13 +14,26 @@ export interface BearerAuthenticationConfig {
   bearerToken: string;
 }
 
-/** 通信客户端支持的认证配置。 */
-export type AuthenticationConfig = BasicAuthenticationConfig | BearerAuthenticationConfig;
+/** 复用已有的 WordPress 登录会话，不负责登录或持久化 Cookie。 */
+export interface CookieAuthenticationConfig {
+  /** 由宿主提供的站点登录 Cookie 请求头。 */
+  cookie: string;
+  /** 与当前会话配对的 wp_rest 随机数。 */
+  nonce: string;
+}
 
-/** 根据认证配置生成 Authorization 请求头。 */
+/** 通信客户端支持的认证配置。 */
+export type AuthenticationConfig = BasicAuthenticationConfig | BearerAuthenticationConfig | CookieAuthenticationConfig;
+
+/** 根据认证配置生成授权头或会话请求头。 */
 export function createAuthenticationHeaders(authentication?: AuthenticationConfig): Readonly<Record<string, string>> {
   if (!authentication) return Object.freeze({});
 
+  if ("cookie" in authentication) {
+    if (!authentication.cookie.trim() || !authentication.nonce.trim())
+      throw new TypeError("Cookie and REST nonce are required.");
+    return Object.freeze({ Cookie: authentication.cookie, "X-WP-Nonce": authentication.nonce });
+  }
   if ("bearerToken" in authentication) {
     if (!authentication.bearerToken.trim()) throw new TypeError("Bearer token must not be empty.");
     return Object.freeze({

@@ -42,11 +42,12 @@ export function parsePagination(headers: Headers): ResponsePagination | undefine
   };
 }
 
-/** 在限定字节数内读取响应体，超限时主动取消流。 */
+/** 读取字节块时遵守大小和取消限制，传入消费函数时逐块等待写入并释放内存。 */
 async function readResponseBytes(
   response: Response,
   maxResponseBytes: number,
   signal?: AbortSignal,
+  consume?: (chunk: Uint8Array, signal?: AbortSignal) => Promise<void> | void,
 ): Promise<Uint8Array> {
   if (!Number.isSafeInteger(maxResponseBytes) || maxResponseBytes <= 0) {
     throw new TypeError("Response byte limit must be a positive safe integer.");
@@ -78,9 +79,26 @@ async function readResponseBytes(
           code: "RESPONSE_TOO_LARGE",
         });
       }
-      chunks.push(value);
+      if (consume) {
+        const pending = consume(value, signal);
+        if (pending && signal) {
+          /** 等待下游写入时继续响应取消，消费函数自身也可用信号中止写入。 */
+          let abortWrite: () => void;
+          const cancelled = new Promise<never>((_, reject) => {
+            abortWrite = () => reject(signal.reason);
+            if (signal.aborted) abortWrite();
+            else signal.addEventListener("abort", abortWrite, { once: true });
+          });
+          try {
+            await Promise.race([pending, cancelled]);
+          } finally {
+            signal.removeEventListener("abort", abortWrite!);
+          }
+        } else await pending;
+      } else chunks.push(value);
     }
   } catch (error) {
+    void reader.cancel(error).catch(() => undefined);
     if (signal?.aborted) throw signal.reason;
     if (error instanceof ClientError) throw error;
     throw new NetworkError("Unable to read the HTTP response body.", {
@@ -91,6 +109,7 @@ async function readResponseBytes(
     reader.releaseLock();
   }
 
+  if (consume) return new Uint8Array();
   const bytes = new Uint8Array(received);
   let offset = 0;
   for (const chunk of chunks) {
@@ -148,6 +167,7 @@ export async function parseResponse<TData = unknown>(
   signal?: AbortSignal,
   responseType: ResponseType = "auto",
   requestUrl = "",
+  consume?: (chunk: Uint8Array, signal?: AbortSignal) => Promise<void> | void,
 ): Promise<RestResponse<TData>> {
   // 自定义 Fetch 返回的 Response 可能未设置地址，此时使用实际请求地址。
   const url = response.url || requestUrl;
@@ -166,7 +186,8 @@ export async function parseResponse<TData = unknown>(
   }
   let data: unknown;
   try {
-    data = await parseBody(response, maxResponseBytes, signal, response.ok ? responseType : "auto");
+    if (consume && response.ok) await readResponseBytes(response, maxResponseBytes, signal, consume);
+    else data = await parseBody(response, maxResponseBytes, signal, response.ok ? responseType : "auto");
   } catch (error) {
     if (response.ok || !(error instanceof ClientError) || error.code !== "INVALID_JSON_RESPONSE") throw error;
     throw new HttpError(`HTTP request failed with status ${response.status}.`, {

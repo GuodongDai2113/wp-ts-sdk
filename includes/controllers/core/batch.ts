@@ -66,7 +66,7 @@ export interface BatchExecutionOutcome<T> {
  * 预检全部分块后顺序执行；传输失败或无法对应响应时保留先前结果，当前块标未知，后续不执行。
  * 单个有效失败响应不会阻止后续块。不得重试任何块，避免重复创建。
  */
-export async function executeWordPressBatch<T extends { request: WordPressBatchRequest }>(
+export async function executeWordPressBatch<T extends { /** 分块前复制此请求。 */ request: WordPressBatchRequest }>(
   client: BatchRequester,
   entries: readonly T[],
   label: string,

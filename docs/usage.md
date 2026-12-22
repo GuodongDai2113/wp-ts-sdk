@@ -1,14 +1,14 @@
 # WordPress TypeScript SDK usage guide
 
-The SDK provides an ESM client for the WordPress REST API, local account management and methods for working with WordPress resources. Use Node.js 22.14 or later and npm.
+The SDK provides an ESM client for the WordPress REST API and methods for working with WordPress resources. Use Node.js 22.14 or later and npm.
 
 ## Install the SDK
 
-Run `npm install @jellydai/wp-ts-sdk@1.0.2` in your application. If you downloaded the archive from GitHub Releases, run `npm install ./jellydai-wp-ts-sdk-1.0.2.tgz` instead. For JavaScript examples, use an `.mjs` file or set `"type": "module"` in `package.json`.
+Run `npm install @jellydai/wp-ts-sdk@2.0.0` in your application. If you downloaded the archive from GitHub Releases, run `npm install ./jellydai-wp-ts-sdk-2.0.0.tgz` instead. For JavaScript examples, use an `.mjs` file or set `"type": "module"` in `package.json`.
 
 ## Connect to a site
 
-The root entry point exports the full SDK. You can also import the HTTP client from `@jellydai/wp-ts-sdk/client`, the account manager from `@jellydai/wp-ts-sdk/accounts` and the WordPress API from `@jellydai/wp-ts-sdk/includes`.
+The root entry point exports the full SDK. You can also import the HTTP client from `@jellydai/wp-ts-sdk/client` and the WordPress API from `@jellydai/wp-ts-sdk/includes`.
 
 For public requests, pass the site root directly to the client.
 
@@ -20,22 +20,29 @@ const wp = createWordPress(client);
 const { items, pagination } = await wp.getPosts({ perPage: 10, page: 1 });
 ```
 
-For authenticated requests, use `createAccountManager()` from the root entry point or `/accounts`. The following example assumes you have saved an account named `my-site`. The account manager loads the file lock library on the first write.
+In SDK 2.0, the application supplies credentials. The `createAccountManager` export and `/accounts` entry point have been removed. The local wp-api MCP server manages its saved connections independently. For a server application, load credentials from a trusted source and pass them to the client.
 
 ```ts
-import { createAccountManager } from "@jellydai/wp-ts-sdk/accounts";
-import { createWordPress } from "@jellydai/wp-ts-sdk/includes";
+import { WordPressClient, createWordPress } from "@jellydai/wp-ts-sdk";
 
-const accounts = createAccountManager();
-const client = await accounts.createClient("my-site");
+const { WP_USERNAME, WP_APP_PASSWORD } = process.env;
+if (!WP_USERNAME || !WP_APP_PASSWORD) throw new Error("Missing WordPress credentials.");
+const client = new WordPressClient({
+  baseUrl: "https://example.com",
+  authentication: { username: WP_USERNAME, applicationPassword: WP_APP_PASSWORD },
+});
 const wp = createWordPress(client);
 const site = wp.extend(({ client }) => client.toJSON());
 const posts = await wp.getPosts({ perPage: 10 });
 ```
 
-Extensions receive the same client you passed to `createWordPress()`. TypeScript preserves members such as `name`, `siteUrl` and `batch()` on account clients. For standard resource operations, you can also supply a custom requester that implements `RestRequester`.
+Extensions receive the same client you passed to `createWordPress()`. TypeScript preserves members such as `name`, `siteUrl` and `batch()` on WordPressClient instances. For standard resource operations, you can also supply a custom requester that implements `RestRequester`.
 
-Each client keeps the site URL, name and credentials it received at creation. Editing or removing a local account leaves existing clients and server credentials intact. Call `createClient()` again to pick up changes.
+Each client keeps the site URL, name and credentials it received at creation. Create a new client when credentials change.
+
+## Native endpoints
+
+The [native endpoint guide](native.md) covers `wp.native`, including comments, search, editor resources, application passwords and REST discovery. It uses WordPress field names such as `per_page` and returns the full HTTP response. The resource helpers below use SDK field names and map responses to business objects.
 
 ## Work with resources
 
@@ -88,7 +95,7 @@ const me = await wp.getCurrentUser("edit");
 await wp.updateCurrentUser({ description: "Technical editor" });
 ```
 
-`createUser` requires a username, email and password. Use `updateUser(id, fields)` to edit a profile. Passwords are write-only. Both `deleteUser(id, options)` and `deleteCurrentUser(options)` permanently delete the site user. Pass `{ force: true, reassign: 4 }` to transfer content to user 4. Choosing `reassign: false` can delete the user's content. Local SDK accounts remain unchanged.
+`createUser` requires a username, email and password. Use `updateUser(id, fields)` to edit a profile. Passwords are write-only. Both `deleteUser(id, options)` and `deleteCurrentUser(options)` permanently delete the site user. Pass `{ force: true, reassign: 4 }` to transfer content to user 4. Choosing `reassign: false` can delete the user's content.
 
 ### Read post and page revisions
 
@@ -147,3 +154,22 @@ You can also import `createController(client, definition)` directly to reuse an 
 Field mappings apply only to top-level keys. Undeclared extension fields and nested metadata keep their original names. The controller throws if a response contains both the original and mapped names for a field. TypeScript generics describe the expected return type. Use `decode` for runtime validation or to process known nested structures. Use server field names when uploading `FormData`.
 
 If a batch confirmation callback throws, the SDK marks the item as `unknown`, processes other responses already received and marks later unsent chunks as `notExecuted`. Check the server state before retrying a write.
+
+## Cancellation, timeouts and request events
+
+```ts
+const shutdown = new AbortController();
+const client = new WordPressClient({
+  baseUrl: "https://example.org",
+  signal: shutdown.signal,
+  totalTimeoutMs: 15000,
+  hooks: {
+    onRetry: ({ attempt, delayMs }) => console.log(attempt, delayMs),
+    onResponse: ({ status, elapsedMs }) => console.log(status, elapsedMs),
+  },
+});
+```
+
+Calling `shutdown.abort()` cancels active calls and prevents later requests on the same client. A per-call signal can cancel an individual request. `timeoutMs` limits one attempt. `totalTimeoutMs` covers the request, retries, backoff and response consumption. Each page and HTTP batch has its own deadline. Custom fetch implementations and download consumers must honor the signal.
+
+Hooks observe a normalized request through `onRequest`, optional `onRetry` events, and either `onResponse` or `onError`. Events contain the method, attempt number, elapsed milliseconds and applicable status or retry delay. They omit URLs, headers, bodies and error details. Observer failures are ignored. Async observers run without delaying the request.

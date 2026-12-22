@@ -10,7 +10,7 @@ export class HttpTransport {
   /** 实际执行网络请求的 Fetch 实现。 */
   private readonly fetchImplementation: typeof fetch;
 
-  /** 创建使用指定 Fetch 实现的 HTTP 传输器。 */
+  /** 默认使用全局 fetch，离线测试可注入模拟实现。 */
   constructor(fetchImplementation: typeof fetch = fetch) {
     this.fetchImplementation = fetchImplementation;
   }
@@ -23,7 +23,7 @@ export class HttpTransport {
     const timeout = createTimeoutSignal(request.timeoutMs, request.signal);
     try {
       timeout.signal.throwIfAborted();
-      const init: RequestInit & { duplex?: "half" } = {
+      const init: RequestInit & { /** Node.js 的 Fetch 要求流式上传显式指定半双工模式。 */ duplex?: "half" } = {
         method: request.method,
         headers: request.headers,
         body: request.body,

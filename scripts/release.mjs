@@ -1,3 +1,4 @@
+import { verifyConsumer } from "./consumer.mjs";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -22,6 +23,11 @@ const [pack] = JSON.parse(
   ),
 );
 const files = new Set(pack.files.map(({ path }) => path));
+for (const name of ["LICENSE", "README.md", "package.json"])
+  if (!files.has(name)) throw new Error("Missing package file: " + name);
+for (const name of files)
+  if (!/^(?:dist\/.+\.(?:js|d\.ts)|docs\/.+\.md|README\.md|LICENSE|package\.json)$/.test(name))
+    throw new Error("Unexpected package file: " + name);
 for (const entry of Object.values(entries)) {
   for (const file of Object.values(entry)) {
     if (!files.has(file.replace(/^\.\//, ""))) throw new Error("Missing package entry point: " + file);
@@ -29,6 +35,7 @@ for (const entry of Object.values(entries)) {
 }
 if (basename(pack.filename) !== pack.filename || pack.version !== version)
   throw new Error("Invalid package filename or version.");
+await verifyConsumer(join(output, pack.filename));
 const bytes = await readFile(join(output, pack.filename));
 const hash = createHash("sha256").update(bytes).digest("hex");
 await writeFile(join(output, "SHA256SUMS"), hash + "  " + pack.filename + "\n");

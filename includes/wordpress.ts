@@ -1,3 +1,4 @@
+import { createNativeApi, type NativeApi } from "./native/index.js";
 import { createUserApi } from "./resources/user/index.js";
 import { createRevisionApi } from "./resources/revision/index.js";
 import { createNavMenuApi } from "./resources/nav-menu/index.js";
@@ -13,15 +14,18 @@ import { createMetaApi } from "./resources/meta.js";
 import type { RestRequester } from "../client/index.js";
 import { createWordPressRegistry, type WordPressRegistry } from "./registry/index.js";
 
-/** 绑定站点与注册表，向扩展保留直接构造或由账号管理器创建的客户端的完整类型。 */
+/** 绑定站点与注册表，向扩展保留传入客户端的完整类型。 */
 export function createWordPress<TClient extends RestRequester>(
   client: TClient,
   registry: WordPressRegistry = createWordPressRegistry(),
 ) {
   const context = createWordPressContext(client, registry);
+  const native: NativeApi = createNativeApi(context);
   const attachments = createAttachmentApi(context);
   const posts = createPostApi(context, attachments);
   return {
+    /** 原生 REST 资源和站点索引。 */
+    native,
     ...posts,
     ...createPageApi(posts),
     ...createUserApi(context),

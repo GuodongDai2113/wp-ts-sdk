@@ -33,10 +33,12 @@ export function createTimeoutSignal(timeoutMs: number, externalSignal?: AbortSig
 
   return {
     signal: controller.signal,
+    /** 在请求结束时释放资源，避免外部信号继续持有已完成的请求。 */
     dispose: () => {
       clearTimeout(timer);
       externalSignal?.removeEventListener("abort", forwardExternalAbort);
     },
+    /** 只有内部计时器最先触发取消时，传输层才应报告超时。 */
     didTimeout: () => timedOut,
   };
 }

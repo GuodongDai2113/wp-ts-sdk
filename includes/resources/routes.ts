@@ -23,11 +23,39 @@ export function postTaxonomies(registry: WordPressRegistry, name: string) {
   return { taxonomies: Object.fromEntries(fields), hierarchicalTaxonomies };
 }
 
+/** 专用控制器的核心路径，避免自动发现或自定义注册劫持同名集合。 */
+export const dedicatedRoutes = [
+  ...Object.values(definitions).map((item) => item.route),
+  "comments",
+  "search",
+  "blocks",
+  "navigation",
+  "templates",
+  "template-parts",
+  "global-styles",
+  "wp_pattern_category",
+  "font-families",
+  "font-collections",
+  "block-types",
+  "block-patterns",
+  "block-renderer",
+  "block-directory",
+  "pattern-directory",
+  "sidebars",
+  "widgets",
+  "widget-types",
+  "icons",
+  "icon-collections",
+  "entity-actions",
+  "entity-fields",
+  "view-config",
+];
+
 /** 按注册表动态生成通用文章和分类项接口，专用端点拥有独立配置。 */
 export function resourceSource(registry: WordPressRegistry): ResourceSource {
   return {
     /** 占用核心命名空间的专用端点和保留路由。 */
-    reserved: [...Object.values(definitions).map((item) => item.route), "comments", "search"],
+    reserved: dedicatedRoutes,
     /** 查询单个标识时只处理同路由的候选资源。 */
     routes(selection) {
       const configs: ResourceConfig[] = [];

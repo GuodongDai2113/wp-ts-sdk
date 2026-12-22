@@ -1,7 +1,7 @@
 import { DEFAULT_API_ROOT } from "../config/index.js";
 import type { QueryParameters, QueryPrimitive } from "../contracts/request.js";
 
-/** 将单个查询参数值追加到 URLSearchParams。 */
+/** 省略 null 和 undefined，保留有筛选意义的 0、false 和空字符串。 */
 function appendQueryValue(parameters: URLSearchParams, key: string, value: QueryPrimitive): void {
   if (value === undefined || value === null) return;
   parameters.append(key, String(value));
@@ -78,7 +78,7 @@ export function assertQuery(query?: QueryParameters, anonymous = false): void {
   }
 }
 
-/** 将站点地址、路由模式、资源路径和查询参数组合成完整 URL。 */
+/** 查询模式下先解码路径，再交给 URLSearchParams 编码，避免 rest_route 中的百分号被重复转义。 */
 export function buildRequestUrl(
   baseUrl: string,
   path: string,

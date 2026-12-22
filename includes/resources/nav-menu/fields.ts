@@ -1,3 +1,4 @@
+import { isPlainObject } from "../../shared/objects.js";
 import { checkedFields, slug } from "../../controllers/internal.js";
 
 import type { MenuFields, MenuItemFields } from "./types.js";
@@ -5,7 +6,9 @@ import { assertOptionalNonNegativeId, assertPositiveId } from "../../shared/vali
 /** 校验菜单或菜单项的简单字段，防止非预期属性进入请求。 */
 function checkValues(input: object) {
   for (const [key, value] of Object.entries(input)) {
-    if (["locations", "xfn", "classes"].includes(key)) {
+    if (key === "meta") {
+      if (isPlainObject(value)) continue;
+    } else if (["locations", "xfn", "classes"].includes(key)) {
       if (Array.isArray(value) && value.every((v) => typeof v === "string" && v.trim())) continue;
     } else if (["menus", "objectId", "parent", "menuOrder"].includes(key)) {
       assertOptionalNonNegativeId(value, key);
@@ -26,6 +29,7 @@ export function menuBody(input: MenuFields, create = false) {
 /** 按链接来源校验创建参数，更新允许只提交发生变化的字段。 */
 export function itemBody(input: MenuItemFields, id?: number) {
   const body = checkedFields(input, [
+    "meta",
     "menus",
     "type",
     "object",
